@@ -126,3 +126,9 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+# adb y scrcpy junto al ejecutable (tools/adb). La app los busca desde su
+# propio exe, no desde el directorio actual.
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../external/adb/linux/"
+  DESTINATION "${CMAKE_INSTALL_PREFIX}/tools/adb" USE_SOURCE_PERMISSIONS
+  COMPONENT Runtime)

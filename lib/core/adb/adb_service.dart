@@ -1,272 +1,264 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/cupertino.dart';
-import 'package:path/path.dart' as path;
 
-class ADBService {
-  // =========================
-  // CONFIGURACIÓN REUTILIZABLE
-  // =========================
-  static const Map<int, String> mesesEs = {
-    1: 'Enero', 2: 'Febrero', 3: 'Marzo', 4: 'Abril',
-    5: 'Mayo', 6: 'Junio', 7: 'Julio', 8: 'Agosto',
-    9: 'Septiembre', 10: 'Octubre', 11: 'Noviembre', 12: 'Diciembre',
-  };
+import 'package:path/path.dart' as p;
 
-  static const List<String> mediaExtensions = [
-    '.jpg', '.jpeg', '.png', '.mp4', '.mov', '.heic', '.avi', '.3gp'
-  ];
+import '../copy/safe_copier.dart';
+import 'adb_client.dart';
+import 'adb_locator.dart';
+import 'ls_parser.dart';
 
-  static const String filenameDateRegex = r'(?:[A-Z]+_)?(\d{8})_\d{6}.*';
+typedef ProcessRunner = Future<ProcessResult> Function(
+    String executable, List<String> arguments);
+typedef ProcessStarter = Future<Process> Function(
+    String executable, List<String> arguments);
 
-  // =========================
-  // ADB DISPONIBILIDAD
-  // =========================
-  static Future<bool> get isAdbAvailable async {
+/// Acceso al móvil por adb. SOLO LECTURA: no existe ninguna función que
+/// escriba, mueva, renombre o borre nada en el móvil.
+///
+/// Reglas que no hay que perder (costaron encontrarlas):
+///  * Las rutas con espacios (`WhatsApp Images`, `WhatsApp Video`) viajan
+///    como UN solo argumento entre comillas simples (`shellQuote`).
+///  * `checkDirectoryExists` mira el listado de la carpeta padre y busca el
+///    nombre: `test -d ... && echo` fallaba con esas rutas.
+///  * adb se localiza y su servidor se arranca UNA sola vez.
+class ADBService implements AdbClient {
+  final String? _fixedAdbPath;
+  final ProcessRunner _run;
+  final ProcessStarter _start;
+  String? _serial;
+
+  static final Map<String, Future<void>> _serverStarted = {};
+
+  ADBService({
+    String? adbPath,
+    ProcessRunner? runner,
+    ProcessStarter? starter,
+  })  : _fixedAdbPath = adbPath,
+        _run = runner ?? _defaultRun,
+        _start = starter ?? _defaultStart;
+
+  static Future<ProcessResult> _defaultRun(String exe, List<String> args) =>
+      Process.run(exe, args,
+          stdoutEncoding: const Utf8Codec(allowMalformed: true),
+          stderrEncoding: const Utf8Codec(allowMalformed: true));
+
+  static Future<Process> _defaultStart(String exe, List<String> args) =>
+      Process.start(exe, args);
+
+  // ---------------------------------------------------------------- adb
+
+  Future<String> _adb() async {
+    final path = _fixedAdbPath ?? await AdbLocator.find(AdbTool.adb);
+    if (path == null) {
+      throw const AdbException(
+          'No se encuentra adb. Reinstala la app o copia la carpeta tools/adb.');
+    }
+    if (_fixedAdbPath == null) {
+      _serverStarted[path] ??= _run(path, ['start-server']).then((_) {});
+      await _serverStarted[path];
+    }
+    return path;
+  }
+
+  List<String> _withSerial(List<String> args) =>
+      _serial == null ? args : ['-s', _serial!, ...args];
+
+  Future<ProcessResult> _adbRun(List<String> args) async {
+    final adb = await _adb();
+    return _run(adb, _withSerial(args));
+  }
+
+  Future<ProcessResult> _shell(String command) => _adbRun(['shell', command]);
+
+  // ------------------------------------------------------------ móvil
+
+  @override
+  Future<DeviceInfo> deviceInfo() async {
+    final String adb;
     try {
-      final result = await Process.run(
-        Platform.isWindows ? 'where' : 'which',
-        ['adb'],
-      );
-      return result.exitCode == 0;
+      adb = await _adb();
+    } on AdbException {
+      return const DeviceInfo(DeviceStatus.adbMissing);
+    }
+    try {
+      final r = await _run(adb, ['devices', '-l']);
+      return _parseDevices(r.stdout.toString());
     } catch (_) {
-      return false;
+      return const DeviceInfo(DeviceStatus.noDevice);
     }
   }
 
-  // =========================
-  // CONEXIÓN DISPOSITIVO
-  // =========================
-  Future<bool> isDeviceConnected() async {
-    try {
-      final adb = await _resolveAdb();
-      await _ensureAdbServer(adb);
-      final result = await Process.run(adb, ['devices']);
-      return _parseAdbDevices(result.stdout.toString());
-    } catch (_) {
-      return false;
-    }
-  }
-
-  bool _parseAdbDevices(String output) {
-    final lines = output.split('\n');
-    for (var line in lines) {
-      line = line.trim();
-      if (line.isNotEmpty && !line.startsWith('List of devices')) {
-        if (line.contains('\tdevice')) return true;
+  DeviceInfo _parseDevices(String output) {
+    DeviceInfo? ready;
+    var unauthorized = false;
+    var offline = false;
+    for (final raw in output.split('\n')) {
+      final line = raw.trim();
+      if (line.isEmpty ||
+          line.startsWith('List of devices') ||
+          line.startsWith('*')) {
+        continue;
+      }
+      final parts = line.split(RegExp(r'\s+'));
+      if (parts.length < 2) continue;
+      final serial = parts[0];
+      switch (parts[1]) {
+        case 'device':
+          final model = RegExp(r'model:(\S+)').firstMatch(line)?.group(1);
+          ready ??= DeviceInfo(DeviceStatus.ready, serial: serial, model: model);
+        case 'unauthorized':
+          unauthorized = true;
+        case 'offline':
+          offline = true;
       }
     }
-    return false;
+    if (ready != null) {
+      _serial = ready.serial;
+      return ready;
+    }
+    _serial = null;
+    if (unauthorized) return const DeviceInfo(DeviceStatus.unauthorized);
+    if (offline) return const DeviceInfo(DeviceStatus.offline);
+    return const DeviceInfo(DeviceStatus.noDevice);
   }
 
-  // =========================
-  // DETECTAR RUTA SD CARD CON DCIM/CAMERA
-  // =========================
+  Future<bool> isDeviceConnected() async => (await deviceInfo()).isReady;
+
+  // ---------------------------------------------------------- listados
+
+  @override
+  Future<List<String>> storageVolumes() async {
+    final entries = await listDir('/storage');
+    if (entries == null) return [];
+    const internal = {'emulated', 'self', 'sdcard0', 'knox-emulated'};
+    return [
+      for (final e in entries)
+        if (e.isDirectory && !internal.contains(e.name)) e.name
+    ];
+  }
+
+  @override
+  Future<List<RemoteEntry>?> listDir(String path) async {
+    try {
+      final r = await _shell('ls -l ${shellQuote(path)}');
+      if (r.exitCode != 0) return null;
+      return parseLsLong(r.stdout.toString());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Nombres de las subcarpetas de [directoryPath] (vacío si falla).
+  Future<List<String>> listDirectories(String directoryPath) async {
+    final entries = await listDir(directoryPath) ?? [];
+    return [
+      for (final e in entries)
+        if (e.isDirectory) e.name
+    ];
+  }
+
+  /// Nombres de los archivos de [directoryPath] (vacío si falla).
+  Future<List<String>> listFiles(String directoryPath) async {
+    final entries = await listDir(directoryPath) ?? [];
+    return [
+      for (final e in entries)
+        if (!e.isDirectory) e.name
+    ];
+  }
+
+  /// Se mira el listado de la carpeta padre y se busca el nombre.
+  Future<bool> checkDirectoryExists(String directoryPath) async {
+    final trimmed = directoryPath.endsWith('/') && directoryPath.length > 1
+        ? directoryPath.substring(0, directoryPath.length - 1)
+        : directoryPath;
+    final cut = trimmed.lastIndexOf('/');
+    if (cut < 0) return false;
+    final parent = cut == 0 ? '/' : trimmed.substring(0, cut);
+    final name = trimmed.substring(cut + 1);
+    if (name.isEmpty) return true;
+    final entries = await listDir(parent);
+    if (entries == null) return false;
+    return entries.any((e) => e.isDirectory && e.name == name);
+  }
+
+  /// Primera tarjeta SD que tenga `DCIM/Camera`, sin ningún ID escrito.
   Future<String?> detectSDCameraPath() async {
-    try {
-      final storageDirs = await listDirectories('/storage');
-      for (final dir in storageDirs) {
-        if (RegExp(r'^[A-Z0-9]{4}-[A-Z0-9]{4}$').hasMatch(dir)) {
-          final potentialPath = '/storage/$dir/DCIM/Camera';
-          final exists = await checkDirectoryExists(potentialPath);
-          if (exists) return potentialPath;
-        }
-      }
-    } catch (e) {
-      print('Error detectando SD: $e');
+    for (final volume in await storageVolumes()) {
+      final path = '/storage/$volume/DCIM/Camera';
+      if (await checkDirectoryExists(path)) return path;
     }
     return null;
   }
 
-  // =========================
-  // LISTAR SOLO CARPETAS
-  // =========================
-  Future<List<String>> listDirectories(String directoryPath) async {
+  // ----------------------------------------------------------- copia
+
+  @override
+  Future<({int size, DateTime modified})?> remoteStat(String path) async {
     try {
-      final adb = await _resolveAdb();
-      await _ensureAdbServer(adb);
-      final result = await Process.run(adb, ['shell', 'ls', '-p', directoryPath]);
-
-      if (result.exitCode != 0) return [];
-
-      return result.stdout
-          .toString()
-          .split('\n')
-          .map((e) => e.trim())
-          .where((e) => e.endsWith('/'))
-          .map((e) => e.substring(0, e.length - 1))
-          .where((e) => e.isNotEmpty)
-          .toList();
-    } catch (_) {
-      return [];
-    }
-  }
-
-  // =========================
-  // LISTAR ARCHIVOS EN DIRECTORIO
-  // =========================
-  Future<List<String>> listFiles(String directoryPath) async {
-    try {
-      final adb = await _resolveAdb();
-      await _ensureAdbServer(adb);
-
-      final result = await Process.run(
-        adb,
-        ['shell', 'ls', '"$directoryPath"'],
+      final r = await _shell("stat -c '%s %Y' ${shellQuote(path)}");
+      if (r.exitCode != 0) return null;
+      final m = RegExp(r'^(\d+)\s+(\d+)\s*$')
+          .firstMatch(r.stdout.toString().trim());
+      if (m == null) return null;
+      return (
+        size: int.parse(m.group(1)!),
+        modified: DateTime.fromMillisecondsSinceEpoch(
+            int.parse(m.group(2)!) * 1000),
       );
-
-      final output = result.stdout.toString();
-      if (result.exitCode != 0) return [];
-
-      return output
-          .split('\n')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
     } catch (_) {
-      return [];
+      return null;
     }
   }
 
-  // =========================
-  // VERIFICAR SI UN DIRECTORIO EXISTE
-  // =========================
-  Future<bool> checkDirectoryExists(String directoryPath) async {
-    try {
-      final adb = await _resolveAdb();
-      await _ensureAdbServer(adb);
-
-      // Separar el directorio padre y el nombre de la carpeta a buscar
-      final parent = directoryPath.substring(0, directoryPath.lastIndexOf('/'));
-      final folderName = directoryPath.substring(directoryPath.lastIndexOf('/') + 1);
-
-      final result = await Process.run(adb, ['shell', 'ls', parent]);
-      if (result.exitCode != 0) return false;
-
-      final entries = result.stdout
-          .toString()
-          .split('\n')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-
-      return entries.contains(folderName);
-    } catch (_) {
-      return false;
+  @override
+  Future<PullResult> pull(String remotePath, String localPath,
+      {CancelToken? cancel}) async {
+    if (cancel?.isCancelled ?? false) {
+      return const PullResult(ok: false, cancelled: true);
     }
+    final adb = await _adb();
+    final proc = await _start(adb, _withSerial(['pull', '-a', remotePath, localPath]));
+    cancel?.onCancel(() => proc.kill());
+
+    final out = proc.stdout.transform(const Utf8Decoder(allowMalformed: true)).join();
+    final err = proc.stderr.transform(const Utf8Decoder(allowMalformed: true)).join();
+    final code = await proc.exitCode;
+    final stderr = (await err).trim();
+    final stdout = (await out).trim();
+
+    if (cancel?.isCancelled ?? false) {
+      return const PullResult(ok: false, cancelled: true);
+    }
+    if (code != 0) {
+      return PullResult(ok: false, error: stderr.isNotEmpty ? stderr : stdout);
+    }
+    return const PullResult(ok: true);
   }
 
-  // =========================
-  // EJECUTAR COMANDO ADB GENÉRICO
-  // =========================
-  Future<String> runAdbCommand(List<String> args) async {
-    try {
-      final adb = await _resolveAdb();
-      await _ensureAdbServer(adb);
-      final result = await Process.run(adb, args);
-      return result.stdout.toString();
-    } catch (e) {
-      return 'Error: $e';
-    }
-  }
-
-  // =========================
-  // PULL DE ARCHIVOS CON METADATOS
-  // =========================
+  /// Copia un archivo con [SafeCopier] (temporal, tamaño, sin sobrescribir).
+  /// Devuelve la ruta final; lanza [AdbException] si falla.
   Future<String> pullFile(String remotePath, String localPath,
       {bool preserveMetadata = true}) async {
-    try {
-      final adb = await _resolveAdb();
-      await _ensureAdbServer(adb);
-      final args = ['pull'];
-      if (preserveMetadata) args.add('-a');
-      args.addAll([remotePath, localPath]);
-      final result = await Process.run(adb, args);
-      return result.stdout.toString();
-    } catch (e) {
-      return 'Error: $e';
+    final stat = await remoteStat(remotePath);
+    if (stat == null) {
+      throw AdbException('El archivo ya no está en el móvil.', remotePath);
     }
-  }
-
-  // =========================
-  // PUSH DE ARCHIVOS CON METADATOS
-  // =========================
-  Future<String> pushFile(String localPath, String remotePath,
-      {bool preserveMetadata = true}) async {
-    try {
-      final adb = await _resolveAdb();
-      await _ensureAdbServer(adb);
-      final args = ['push'];
-      if (preserveMetadata) args.add('-a');
-      args.addAll([localPath, remotePath]);
-      final result = await Process.run(adb, args);
-      return result.stdout.toString();
-    } catch (e) {
-      return 'Error: $e';
+    final outcome = await SafeCopier(this).copyFile(
+      remotePath: remotePath,
+      remoteSize: stat.size,
+      remoteModified: stat.modified,
+      destDir: p.dirname(localPath),
+      name: p.basename(localPath),
+    );
+    switch (outcome.kind) {
+      case CopyKind.copied:
+      case CopyKind.skipped:
+        return outcome.path!;
+      case CopyKind.failed:
+      case CopyKind.cancelled:
+        throw AdbException(outcome.message ?? 'No se pudo copiar.', outcome.detail);
     }
-  }
-
-  // =========================
-  // CREAR DIRECTORIO EN DISPOSITIVO
-  // =========================
-  Future<String> createRemoteDirectory(String remotePath) async {
-    try {
-      final adb = await _resolveAdb();
-      await _ensureAdbServer(adb);
-      final result = await Process.run(adb, ['shell', 'mkdir', '-p', remotePath]);
-      return result.stdout.toString();
-    } catch (e) {
-      return 'Error: $e';
-    }
-  }
-
-  // =========================
-  // DETECTAR RUTAS WHATSAPP
-  // =========================
-  Future<List<String>> detectWhatsAppPaths() async {
-    final List<String> waPaths = [
-      '/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images',
-      '/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video',
-    ];
-
-    final List<String> existingPaths = [];
-    for (final p in waPaths) {
-      final exists = await checkDirectoryExists(p);
-      print('🔍 [$p] existe: $exists'); // Verás esto en la consola de debug
-      if (exists) existingPaths.add(p);
-    }
-    return existingPaths;
-  }
-
-  // =========================
-  // RESOLVER ADB (Método interno) - VERSIÓN UNIFICADA
-  // =========================
-  Future<String> _resolveAdb() async {
-    // 1️⃣ Intentar ADB global
-    if (await isAdbAvailable) return 'adb';
-
-    // 2️⃣ Intentar ADB en proyecto (IDE/development)
-    final projectPath = path.join(Directory.current.path, 'external', 'adb', Platform.isWindows ? 'windows' : 'linux', Platform.isWindows ? 'adb.exe' : 'adb');
-    final projectFile = File(projectPath);
-    if (await projectFile.exists()) return projectPath;
-
-    // 3️⃣ Intentar ADB relativo al .exe (Release)
-    final exeDir = path.dirname(Platform.resolvedExecutable);
-    final releasePath = path.join(exeDir, 'adb', Platform.isWindows ? 'adb.exe' : 'adb');
-    final releaseFile = File(releasePath);
-    if (await releaseFile.exists()) return releasePath;
-
-    throw Exception('ADB no disponible');
-  }
-
-  // =========================
-  // ARRANCAR SERVIDOR ADB AUTOMÁTICO
-  // =========================
-  Future<void> _ensureAdbServer(String adbPath) async {
-    try {
-      if (!Platform.isWindows) {
-        await Process.run('chmod', ['+x', adbPath]);
-      }
-      await Process.run(adbPath, ['start-server']);
-    } catch (_) {}
   }
 }

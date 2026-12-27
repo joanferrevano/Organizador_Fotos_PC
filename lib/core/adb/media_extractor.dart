@@ -186,47 +186,6 @@ class MediaExtractorService {
     print('🎉 ${filteredFiles.length} archivos copiados a: ${localDir.path}');
   }
 
-  /// Restaurar archivos al dispositivo
-  Future<void> restoreMediaToDevice(String localFolderPath) async {
-    final deviceConnected = await adbService.isDeviceConnected();
-    if (!deviceConnected) {
-      throw Exception('No hay dispositivo conectado');
-    }
-
-    final targetPath = await adbService.detectSDCameraPath();
-    if (targetPath == null) {
-      throw Exception('No se encontró ninguna SD con carpeta DCIM/Camera');
-    }
-
-    final localPath = Directory(localFolderPath);
-    if (!await localPath.exists()) {
-      throw Exception('La carpeta local no existe');
-    }
-
-    final files = await localPath.list(recursive: true).where((e) => e is File).toList();
-    int total = 0;
-
-    for (final fileEntity in files) {
-      final file = fileEntity as File;
-      final relativePath = path.relative(file.path, from: localPath.path);
-      final remotePath = '$targetPath/$relativePath'.replaceAll('\\', '/');
-
-      final remoteDir = path.dirname(remotePath);
-      await adbService.createRemoteDirectory(remoteDir);
-
-      final result = await adbService.pushFile(file.path, remotePath,
-          preserveMetadata: true);
-
-      if (result.toLowerCase().contains('error')) {
-        print('⚠️ ${path.basename(file.path)}: $result');
-      } else {
-        total++;
-      }
-    }
-
-    print('🎉 $total archivos restaurados.');
-  }
-
   // ============ MÉTODOS PRIVADOS ============
 
   bool _isMediaFile(String extension) {
@@ -252,14 +211,5 @@ class MediaExtractorService {
     }
 
     return null;
-  }
-
-  String _getMonthName(int month) {
-    const monthNames = {
-      1: 'Enero', 2: 'Febrero', 3: 'Marzo', 4: 'Abril',
-      5: 'Mayo', 6: 'Junio', 7: 'Julio', 8: 'Agosto',
-      9: 'Septiembre', 10: 'Octubre', 11: 'Noviembre', 12: 'Diciembre'
-    };
-    return monthNames[month] ?? 'Mes $month';
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../adb/adb_client.dart';
@@ -7,6 +9,7 @@ import '../settings/settings_store.dart';
 import 'copy_models.dart';
 import 'copy_service.dart';
 import 'format.dart' as fmt;
+import 'format.dart' show remainingText;
 import 'free_space.dart';
 
 /// Estado y flujo completo de una copia: móvil → escanear → destino → espacio
@@ -48,6 +51,34 @@ class CopyController extends ChangeNotifier {
   final List<String> logs = [];
 
   CancelToken? _cancel;
+  final Stopwatch _clock = Stopwatch();
+  /// Bytes que de verdad hay que copiar (sin lo que ya estaba en el destino).
+  @visibleForTesting
+  int toCopyBytes = 0;
+  Completer<void>? _running;
+
+  /// Se ha pulsado «Cancelar» y se está terminando el archivo en curso.
+  bool isCancelling = false;
+
+  /// Solo para pruebas: tiempo transcurrido simulado.
+  @visibleForTesting
+  Duration? fakeElapsed;
+
+  Duration get elapsed => fakeElapsed ?? _clock.elapsed;
+
+  /// Texto del tiempo restante, o `null` si todavía no se puede estimar
+  /// (primeros segundos, o casi todo ya estaba copiado).
+  String? get remainingEstimate {
+    final pr = progress;
+    if (pr == null || !isBusy) return null;
+    final realDone = pr.bytesDone - pr.skippedBytes;
+    final left = toCopyBytes - realDone;
+    if (elapsed.inSeconds < 5 || realDone < 4 * 1024 * 1024) return null;
+    if (left <= 0) return 'menos de un minuto';
+    final rate = realDone / (elapsed.inMilliseconds / 1000);
+    if (rate <= 0) return null;
+    return remainingText(Duration(seconds: (left / rate).round()));
+  }
 
   bool? get isDeviceConnected => device?.isReady;
 
@@ -122,7 +153,9 @@ class CopyController extends ChangeNotifier {
   }
 
   /// Flujo completo. La primera vez pide la carpeta de destino.
-  Future<void> start(CopyRequest request, {String operation = 'Copiando'}) async {
+  /// [ready] = un plan ya calculado (de la vista previa); si no, se lee el móvil.
+  Future<void> start(CopyRequest request,
+      {String operation = 'Copiando', CopyPlan? ready}) async {
     if (isBusy) return;
     clearMessages();
     report = null;
@@ -133,9 +166,12 @@ class CopyController extends ChangeNotifier {
       final problem = await guard.validate(dest);
       if (problem != null) {
         dest = null; // la guardada ya no vale: se vuelve a pedir
+        _error('La carpeta de destino ya no sirve. $problem');
       }
     }
+    final hadProblem = dest == null && destination != null;
     dest ??= await chooseDestination();
+    if (dest != null && hadProblem) clearMessages();
     if (dest == null) {
       if (errorMessage == null) _error('Elige una carpeta de destino para poder copiar.');
       notifyListeners();
@@ -143,11 +179,17 @@ class CopyController extends ChangeNotifier {
     }
 
     isBusy = true;
+    isCancelling = false;
     currentOperation = operation;
     _cancel = CancelToken();
+    _running = Completer<void>();
+    _clock
+      ..reset()
+      ..start();
+    toCopyBytes = 0;
     notifyListeners();
     try {
-      final p = await scan(request);
+      final p = ready ?? await scan(request);
       if (p == null) return;
       if (p.files.isEmpty) {
         successMessage = 'No hay archivos que copiar con esa selección.';
@@ -155,6 +197,7 @@ class CopyController extends ChangeNotifier {
       }
 
       final est = await service.estimate(p, dest);
+      toCopyBytes = est.toCopyBytes;
       final free = await freeSpace(dest);
       const margin = 100 * 1024 * 1024;
       if (free != null && est.toCopyBytes + margin > free) {
@@ -174,31 +217,47 @@ class CopyController extends ChangeNotifier {
       _error('La copia se ha detenido por un error inesperado.', '$e');
     } finally {
       isBusy = false;
+      isCancelling = false;
       currentOperation = null;
       _cancel = null;
+      _clock.stop();
+      _running?.complete();
+      _running = null;
       notifyListeners();
     }
   }
 
   void cancel() {
+    if (!isBusy || isCancelling) return;
+    isCancelling = true;
     _cancel?.cancel();
+    notifyListeners();
+  }
+
+  /// Para cerrar la ventana: cancela y espera a que el archivo en curso
+  /// termine de limpiarse (sin dejar `.part`).
+  Future<void> cancelAndWait() async {
+    final running = _running;
+    if (running == null) return;
+    cancel();
+    await running.future.timeout(const Duration(seconds: 15), onTimeout: () {});
+  }
+
+  /// Quita el resultado de la pantalla.
+  void dismissReport() {
+    report = null;
+    progress = null;
+    clearMessages();
+    notifyListeners();
   }
 
   void _finish(CopyReport r) {
-    final done = 'Copiados ${r.copied}, saltados ${r.skipped}'
-        '${r.failed.isEmpty ? '' : ', fallidos ${r.failed.length}'}.';
-    if (r.deviceLost) {
-      _error('Se ha perdido la conexión con el móvil. $done Faltan ${r.pending} '
-          'archivos. Vuelve a conectarlo y repite la copia: seguirá por donde iba.');
-    } else if (r.cancelled) {
-      successMessage = 'Copia cancelada. $done Faltan ${r.pending} archivos; '
-          'al repetirla seguirá por donde iba.';
-    } else if (r.failed.isNotEmpty) {
-      _error(done, r.failed.map((f) => '${f.name}: ${f.message} ${f.detail ?? ''}').join('\n'));
-    } else {
-      successMessage = done;
-    }
-    _log(done);
+    // El resultado se enseña en su propio panel (report); aquí solo queda el
+    // registro técnico.
+    _log('Copiados ${r.copied}, ya existentes ${r.skipped}, fallidos '
+        '${r.failed.length}, pendientes ${r.pending}'
+        '${r.cancelled ? ' (cancelada)' : ''}${r.deviceLost ? ' (móvil desconectado)' : ''}'
+        '${r.stopReason != null ? ' (${r.stopReason!.name})' : ''}.');
   }
 
   // ------------------------------------------------------------- mensajes

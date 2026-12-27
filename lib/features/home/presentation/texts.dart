@@ -87,3 +87,16 @@ String sourceDescription(MediaSourceKind k) {
       return '';
   }
 }
+
+const connectSteps = [
+  'Conecta el móvil al ordenador con el cable USB.',
+  'Desbloquea el móvil y activa la depuración USB.',
+  'Acepta el aviso «¿Permitir la depuración USB?» en la pantalla del móvil.',
+];
+
+const usbDebuggingHowTo = [
+  'Abre Ajustes y entra en «Acerca del teléfono».',
+  'Pulsa siete veces seguidas en «Número de compilación» (en algunos móviles está dentro de «Información del software»).',
+  'Vuelve a Ajustes, entra en «Sistema» y después en «Opciones de desarrollador».',
+  'Activa «Depuración USB».',
+];

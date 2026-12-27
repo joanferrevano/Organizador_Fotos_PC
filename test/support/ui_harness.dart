@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:photo_organizer_pc/core/copy/copy_service.dart';
 import 'package:photo_organizer_pc/core/settings/destination_guard.dart';
 import 'package:photo_organizer_pc/core/settings/settings_store.dart';
 import 'package:photo_organizer_pc/features/home/presentation/home_view_model.dart';
@@ -54,6 +55,9 @@ Harness makeVm(
   int? freeBytes = 180 * 1024 * 1024 * 1024,
   Future<String?> Function({String? initialDirectory})? picker,
   PhoneScreenLauncher? launcher,
+  FolderOpener? opener,
+  CopyService? service,
+  ThemeMode mode = ThemeMode.light,
   DateTime? now,
 }) {
   final tmp = Directory.systemTemp.createTempSync('ui_');
@@ -63,15 +67,17 @@ Harness makeVm(
   }
   final vm = HomeViewModel(
     adb: adb,
+    service: service,
+    openFolderOnPc: opener ?? (_) async {},
     settings: SettingsStore(file: file),
     guard: DestinationGuard(exeDir: p.join(tmp.path, 'exe')),
     pickFolder: picker ?? ({String? initialDirectory}) async => null,
     freeSpace: (_) async => freeBytes,
-    debounce: Duration.zero,
     pollInterval: null,
     launchPhoneScreen: launcher ?? () async {},
     clock: () => now ?? DateTime(2026, 3, 28, 12),
   );
+  vm.themeMode = mode;
   return Harness(vm, tmp);
 }
 
@@ -84,13 +90,24 @@ Future<void> pumpApp(
   Size size = const Size(1100, 800),
   ThemeMode mode = ThemeMode.light,
 }) async {
+  vm.themeMode = mode;
+  // init() lee el tema guardado: se guarda el pedido para que no lo pise.
+  await tester.runAsync(() => vm.settings.saveTheme(mode == ThemeMode.dark
+      ? 'dark'
+      : mode == ThemeMode.light
+          ? 'light'
+          : 'system'));
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ChangeNotifierProvider<HomeViewModel>.value(
       value: vm,
-      child: AppShell(themeMode: mode),
+      child: Builder(
+        builder: (context) => AppShell(
+          themeMode: context.select<HomeViewModel, ThemeMode>((v) => v.themeMode),
+        ),
+      ),
     ),
   );
   await tester.pump();
@@ -103,7 +120,7 @@ Future<void> settle(WidgetTester tester,
   for (var i = 0; i < 600; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
     await tester.pump();
-    final idle = vm == null || (!vm.analyzing && !vm.othersLoading && !vm.isBusy);
+    final idle = vm == null || (!vm.reading && !vm.isBusy);
     if (i >= 2 && idle && (until == null || until())) break;
   }
   // Deja terminar las animaciones (casillas, desplegables).

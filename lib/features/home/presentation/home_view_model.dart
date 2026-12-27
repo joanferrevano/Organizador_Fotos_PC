@@ -1,13 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/material.dart' show ThemeMode;
 
 import '../../../core/adb/adb_client.dart';
-import '../../../core/adb/listing_cache.dart';
 import '../../../core/adb/scrcpy_launcher.dart';
 import '../../../core/copy/copy_controller.dart';
 import '../../../core/copy/copy_models.dart';
 import '../../../core/copy/copy_service.dart';
 import '../../../core/copy/format.dart';
+import '../../../core/copy/media_catalog.dart';
 import '../../../core/media/media_date.dart';
 import '../../../core/media/media_types.dart';
 
@@ -20,15 +22,29 @@ Future<void> _launchScrcpy() async {
   await ScrcpyLauncher.start();
 }
 
-/// Estado de la pantalla única: qué se ha marcado, la vista previa
-/// («Copiar 419 archivos · 6,2 GB») y el motivo si no se puede copiar.
+/// Abre una carpeta en el explorador del sistema. Se cambia en los tests.
+typedef FolderOpener = Future<void> Function(String path);
+
+Future<void> _openFolder(String path) async {
+  if (Platform.isWindows) {
+    await Process.start('explorer.exe', [path], mode: ProcessStartMode.detached);
+  } else if (Platform.isMacOS) {
+    await Process.start('open', [path], mode: ProcessStartMode.detached);
+  } else {
+    await Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
+  }
+}
+
+/// Estado de la pantalla única. El móvil se lee UNA vez al conectarlo
+/// (`catalog`); marcar casillas o cambiar fechas solo filtra en memoria.
 class HomeViewModel extends CopyController {
-  final Duration debounce;
   final Duration? pollInterval;
   final PhoneScreenLauncher launchPhoneScreen;
+  final FolderOpener openFolderOnPc;
   final DateTime Function() clock;
-  late final ListingCache _cache;
-  late final CopyService _previewService;
+
+  /// Pasado este tiempo, antes de copiar se vuelve a leer el móvil.
+  final Duration catalogMaxAge;
 
   HomeViewModel({
     required super.adb,
@@ -37,14 +53,14 @@ class HomeViewModel extends CopyController {
     super.guard,
     super.pickFolder,
     super.freeSpace,
-    this.debounce = const Duration(milliseconds: 350),
     this.pollInterval = const Duration(seconds: 3),
+    this.catalogMaxAge = const Duration(minutes: 10),
     PhoneScreenLauncher? launchPhoneScreen,
+    FolderOpener? openFolderOnPc,
     DateTime Function()? clock,
   })  : launchPhoneScreen = launchPhoneScreen ?? _launchScrcpy,
+        openFolderOnPc = openFolderOnPc ?? _openFolder,
         clock = clock ?? DateTime.now {
-    _cache = ListingCache(adb);
-    _previewService = CopyService(_cache);
     final n = this.clock();
     year = n.year;
     month = n.month;
@@ -55,8 +71,6 @@ class HomeViewModel extends CopyController {
 
   final Set<MediaSourceKind> selected = {MediaSourceKind.camera};
   final Set<String> otherSelected = {};
-  List<OtherFolder> others = [];
-  bool othersLoading = false;
 
   DateMode dateMode = DateMode.all;
   late int year;
@@ -66,17 +80,26 @@ class HomeViewModel extends CopyController {
   VolumeScope volume = VolumeScope.all;
   MediaTypeFilter type = MediaTypeFilter.all;
 
-  // --------------------------------------------------------- vista previa
+  // ------------------------------------------------------------- catálogo
+
+  MediaCatalog? catalog;
+
+  /// Leyendo el móvil (solo al conectar o al pulsar «Actualizar»).
+  bool reading = false;
+  String? readError;
 
   CopyPlan? preview;
+  Map<MediaSourceKind, SourceSummary> summary = const {};
   PlanEstimate? estimate;
-  bool analyzing = false;
-  String? previewError;
   int? freeBytes;
-  int _generation = 0;
-  Timer? _debounceTimer;
+  int _estimateGen = 0;
+  int _readGen = 0;
   Timer? _poller;
   bool _disposed = false;
+
+  List<OtherFolder> get others => catalog?.others ?? const [];
+  int get othersFiles => others.fold(0, (a, o) => a + o.files);
+  int get othersBytes => others.fold(0, (a, o) => a + o.bytes);
 
   DateFilter get dateFilter {
     switch (dateMode) {
@@ -104,14 +127,12 @@ class HomeViewModel extends CopyController {
   bool get hasSelection => selected.isNotEmpty || otherSelected.isNotEmpty;
   bool get deviceReady => device?.isReady ?? false;
 
-  int get othersFiles => others.fold(0, (a, o) => a + o.files);
-  int get othersBytes => others.fold(0, (a, o) => a + o.bytes);
-
   // -------------------------------------------------------------- arranque
 
   @override
   Future<void> init() async {
     destination = await settings.loadDestination();
+    await _loadTheme();
     await _refreshDevice();
     final interval = pollInterval;
     if (interval != null) {
@@ -133,168 +154,199 @@ class HomeViewModel extends CopyController {
       device = const DeviceInfo(DeviceStatus.adbMissing);
     }
     if (_disposed) return;
-    if (before != device!.status) await _onDeviceChanged();
+    if (before != device!.status) {
+      if (deviceReady) {
+        notifyListeners();
+        unawaited(_readPhone());
+        return;
+      }
+      _clearCatalog();
+    }
     notifyListeners();
   }
 
-  Future<void> _onDeviceChanged() async {
-    _cache.invalidate();
-    if (deviceReady) {
-      unawaited(_loadOthers());
-      _schedulePreview(immediate: true);
-    } else {
-      _generation++;
-      preview = null;
-      estimate = null;
-      analyzing = false;
-      previewError = null;
-      others = [];
-      otherSelected.clear();
-    }
+  void _clearCatalog() {
+    _readGen++;
+    catalog = null;
+    preview = null;
+    summary = const {};
+    estimate = null;
+    reading = false;
+    readError = null;
+    otherSelected.clear();
   }
 
-  /// Vuelve a mirar el móvil desde cero.
+  /// «Actualizar»: vuelve a leer el móvil.
   Future<void> refresh() async {
-    _cache.invalidate();
-    await _refreshDevice();
+    try {
+      device = await adb.deviceInfo();
+    } catch (_) {
+      device = const DeviceInfo(DeviceStatus.adbMissing);
+    }
+    if (_disposed) return;
     if (deviceReady) {
-      unawaited(_loadOthers());
-      _schedulePreview(immediate: true);
+      await _readPhone();
+    } else {
+      _clearCatalog();
+      notifyListeners();
     }
   }
 
-  Future<void> _loadOthers() async {
-    othersLoading = true;
+  Future<void> _readPhone() async {
+    final gen = ++_readGen;
+    reading = true;
+    readError = null;
     notifyListeners();
     try {
-      final found = await _previewService.discoverOtherFolders();
-      if (_disposed) return;
-      others = found;
-      otherSelected.removeWhere((p) => !found.any((o) => o.path == p));
+      final c = await service.loadCatalog();
+      if (gen != _readGen || _disposed) return;
+      catalog = c;
+      otherSelected.removeWhere((p) => !c.others.any((o) => o.path == p));
+      _recompute();
+    } on DeviceNotReady catch (e) {
+      if (gen != _readGen || _disposed) return;
+      device = DeviceInfo(e.status);
+      _clearCatalog();
     } catch (_) {
-      others = [];
+      if (gen != _readGen || _disposed) return;
+      catalog = null;
+      preview = null;
+      readError =
+          'No se ha podido leer el móvil. Comprueba el cable y pulsa «Actualizar».';
     } finally {
-      othersLoading = false;
-      if (!_disposed) notifyListeners();
+      if (gen == _readGen && !_disposed) {
+        reading = false;
+        notifyListeners();
+      }
     }
+  }
+
+  // ----------------------------------------------------------------- tema
+
+  ThemeMode themeMode = ThemeMode.system;
+
+  Future<void> _loadTheme() async {
+    final t = await settings.loadTheme();
+    themeMode = t == 'light'
+        ? ThemeMode.light
+        : t == 'dark'
+            ? ThemeMode.dark
+            : ThemeMode.system;
+    notifyListeners();
+  }
+
+  Future<void> setThemeMode(ThemeMode m) async {
+    themeMode = m;
+    notifyListeners();
+    await settings.saveTheme(m == ThemeMode.light
+        ? 'light'
+        : m == ThemeMode.dark
+            ? 'dark'
+            : 'system');
   }
 
   // -------------------------------------------------------- cambios del usuario
 
   void toggleSource(MediaSourceKind k, bool on) {
     on ? selected.add(k) : selected.remove(k);
-    _changed();
+    _recompute();
+    notifyListeners();
   }
 
   void toggleOther(String path, bool on) {
     on ? otherSelected.add(path) : otherSelected.remove(path);
-    _changed();
+    _recompute();
+    notifyListeners();
   }
 
   void setDateMode(DateMode m) {
     dateMode = m;
-    _changed();
+    _recompute();
+    notifyListeners();
   }
 
   void setYear(int y) {
     year = y;
-    _changed();
+    _recompute();
+    notifyListeners();
   }
 
   void setMonth(int m) {
     month = m;
-    _changed();
+    _recompute();
+    notifyListeners();
   }
 
   void setDay(DateTime d) {
     day = d;
-    _changed();
+    _recompute();
+    notifyListeners();
   }
 
   void setVolume(VolumeScope v) {
     volume = v;
-    _changed();
+    _recompute();
+    notifyListeners();
   }
 
   void setType(MediaTypeFilter t) {
     type = t;
-    _changed();
-  }
-
-  void _changed() {
+    _recompute();
     notifyListeners();
-    _schedulePreview();
   }
 
-  // ------------------------------------------------------------ vista previa
+  // ----------------------------------------------------- filtrar en memoria
 
-  void _schedulePreview({bool immediate = false}) {
-    _debounceTimer?.cancel();
-    final gen = ++_generation;
-    if (!deviceReady || !hasSelection) {
+  /// Instantáneo: no habla con el móvil. Lo único lento (mirar qué hay ya en
+  /// la carpeta de destino) va aparte y no bloquea nada.
+  void _recompute() {
+    final c = catalog;
+    if (c == null) {
       preview = null;
+      summary = const {};
       estimate = null;
-      analyzing = false;
-      previewError = null;
-      notifyListeners();
       return;
     }
-    analyzing = true;
-    previewError = null;
-    notifyListeners();
-    if (immediate || debounce == Duration.zero) {
-      unawaited(_runPreview(gen));
-    } else {
-      _debounceTimer = Timer(debounce, () => _runPreview(gen));
-    }
+    final r = request;
+    summary = c.summary(r);
+    preview = hasSelection ? c.plan(r) : null;
+    estimate = null;
+    unawaited(_updateEstimate());
   }
 
-  Future<void> _runPreview(int gen) async {
-    try {
-      final plan = await _previewService.scan(request);
-      if (gen != _generation || _disposed) return;
-      preview = plan;
-      await _updateEstimate(gen);
-    } on DeviceNotReady catch (e) {
-      if (gen != _generation || _disposed) return;
-      device = DeviceInfo(e.status);
-      preview = null;
-      estimate = null;
-    } catch (e) {
-      if (gen != _generation || _disposed) return;
-      preview = null;
-      estimate = null;
-      previewError = 'No se ha podido mirar el móvil. Comprueba el cable y vuelve a intentarlo.';
-    } finally {
-      if (gen == _generation && !_disposed) {
-        analyzing = false;
-        notifyListeners();
-      }
-    }
-  }
-
-  Future<void> _updateEstimate(int gen) async {
+  Future<void> _updateEstimate() async {
+    final gen = ++_estimateGen;
     final plan = preview;
     final dest = destination;
-    if (plan == null || dest == null) {
+    if (plan == null || plan.files.isEmpty || dest == null) {
       estimate = null;
-      freeBytes = null;
+      if (dest != null) {
+        final f = await freeSpace(dest);
+        if (gen == _estimateGen && !_disposed) {
+          freeBytes = f;
+          notifyListeners();
+        }
+      }
       return;
     }
-    final est = await _previewService.estimate(plan, dest);
-    final free = await freeSpace(dest);
-    if (gen != _generation || _disposed) return;
-    estimate = est;
-    freeBytes = free;
+    try {
+      final est = await service.estimate(plan, dest);
+      final free = await freeSpace(dest);
+      if (gen != _estimateGen || _disposed) return;
+      estimate = est;
+      freeBytes = free;
+      notifyListeners();
+    } catch (_) {
+      // Sin estimación se usa el plan tal cual.
+    }
   }
 
   @override
   Future<String?> chooseDestination() async {
     final r = await super.chooseDestination();
     if (r != null) {
-      final gen = _generation;
-      await _updateEstimate(gen);
-      notifyListeners();
+      await _updateEstimate();
+      if (!_disposed) notifyListeners();
     }
     return r;
   }
@@ -313,12 +365,14 @@ class HomeViewModel extends CopyController {
           : 'Conecta el móvil para poder copiar.';
     }
     if (isBusy) return 'Hay una copia en marcha.';
+    if (reading) return 'Leyendo el móvil por primera vez…';
+    if (readError != null) return readError;
     if (!hasSelection) return 'Marca qué quieres copiar.';
-    if (analyzing) return 'Mirando el móvil para contar los archivos…';
-    if (previewError != null) return previewError;
     final plan = preview;
-    if (plan == null) return 'Mirando el móvil para contar los archivos…';
-    if (plan.files.isEmpty) return 'No hay archivos con esta selección. Prueba con otras fechas u opciones.';
+    if (plan == null) return 'Leyendo el móvil por primera vez…';
+    if (plan.files.isEmpty) {
+      return 'No hay archivos con esta selección. Prueba con otras fechas u opciones.';
+    }
     if (destination == null) return 'Elige dónde guardar las copias.';
     final est = estimate;
     if (est != null && est.toCopyFiles == 0) {
@@ -334,6 +388,8 @@ class HomeViewModel extends CopyController {
 
   bool get canCopy => blockReason == null;
 
+  /// Pasos de la copia: la carpeta de destino vuelve a validarse al empezar.
+
   /// Texto del botón: dice lo que va a hacer.
   String get copyLabel {
     final plan = preview;
@@ -347,30 +403,94 @@ class HomeViewModel extends CopyController {
 
   Future<void> copyNow() async {
     if (!canCopy) return;
-    await start(request, operation: 'Copiando');
-    _cache.invalidate();
-    // Lo que se acaba de copiar ya no cuenta como pendiente.
-    final gen = ++_generation;
-    await _updateEstimate(gen);
+    await _copyWithFreshCatalog();
+  }
+
+  Future<void> _copyWithFreshCatalog() async {
+    var c = catalog;
+    if (c == null || clock().difference(c.loadedAt) > catalogMaxAge) {
+      await _readPhone();
+      c = catalog;
+      if (c == null) return;
+    }
+    await start(request, operation: 'Copiando', ready: c.plan(request));
+    _recompute();
     notifyListeners();
   }
 
-  // ------------------------------------------------------- pantalla del móvil
+  // ------------------------------------------------------------- resultado
 
-  Future<void> openPhoneScreen() async {
+  /// Hay un resultado que enseñar (la copia ha terminado o se ha parado).
+  bool get hasResult => report != null && !isBusy;
+
+  /// Se puede seguir donde se quedó: faltan archivos y el móvil está listo.
+  bool get canResume {
+    final r = report;
+    return r != null && !isBusy && r.isInterrupted && r.pending > 0 && deviceReady;
+  }
+
+  /// Hay fallidos que se pueden reintentar con el móvil listo.
+  bool get canRetry {
+    final r = report;
+    return r != null && !isBusy && r.failed.isNotEmpty && deviceReady;
+  }
+
+  /// «Seguir copiando» y «Reintentar» hacen lo mismo: repetir la misma copia.
+  /// Lo ya copiado se salta solo; solo se copia lo que falta o falló.
+  Future<void> resumeCopy() async {
+    if (isBusy || !deviceReady) return;
+    await _copyWithFreshCatalog();
+  }
+
+  /// Vuelve a la pantalla de elegir qué copiar.
+  void closeResult() => dismissReport();
+
+  Future<void> openResultFolder() async {
+    final d = report?.destination ?? destination;
+    if (d == null) return;
     try {
-      await launchPhoneScreen();
+      if (!await Directory(d).exists()) {
+        errorMessage = 'La carpeta ya no existe: $d';
+        notifyListeners();
+        return;
+      }
+      await openFolderOnPc(d);
     } catch (e) {
-      errorMessage = 'No se ha podido abrir la pantalla del móvil.';
+      errorMessage = 'No se ha podido abrir la carpeta.';
       errorDetail = '$e';
       notifyListeners();
     }
   }
 
+  // ------------------------------------------------------- pantalla del móvil
+
+  bool openingPhoneScreen = false;
+
+  /// Abre scrcpy. Si ya se está abriendo, ignora las pulsaciones repetidas.
+  Future<void> openPhoneScreen() async {
+    if (openingPhoneScreen) return;
+    openingPhoneScreen = true;
+    phoneScreenError = null;
+    phoneScreenDetail = null;
+    notifyListeners();
+    try {
+      await launchPhoneScreen();
+    } catch (e) {
+      phoneScreenError = 'No se ha podido abrir la pantalla del móvil. '
+          'Comprueba que el móvil sigue conectado y desbloqueado.';
+      phoneScreenDetail = '$e'.replaceFirst('Exception: ', '');
+    } finally {
+      openingPhoneScreen = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  String? phoneScreenError;
+  String? phoneScreenDetail;
+
   @override
   void dispose() {
     _disposed = true;
-    _debounceTimer?.cancel();
     _poller?.cancel();
     super.dispose();
   }

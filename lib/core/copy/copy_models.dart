@@ -6,6 +6,10 @@ enum MediaSourceKind { camera, screenshots, capcut, whatsappReceived, whatsappSe
 
 enum VolumeScope { all, internal, sd }
 
+/// Problemas del PC que obligan a parar toda la copia (no sirve de nada
+/// seguir intentando el resto de archivos).
+enum StopReason { diskFull, destinationMissing, noPermission }
+
 /// Por qué un archivo se deja fuera (y se avisa en el resumen).
 enum LeftOutReason { trashed, hidden, stickers, notMedia }
 
@@ -147,6 +151,10 @@ class CopyProgress {
   final int bytesDone;
   final int bytesTotal;
 
+  /// Bytes de archivos que ya estaban copiados y se han saltado (no cuentan
+  /// para la velocidad ni el tiempo restante).
+  final int skippedBytes;
+
   const CopyProgress({
     required this.index,
     required this.total,
@@ -155,6 +163,7 @@ class CopyProgress {
     required this.fileTotal,
     required this.bytesDone,
     required this.bytesTotal,
+    this.skippedBytes = 0,
   });
 
   double get fraction => bytesTotal <= 0 ? 0 : (bytesDone / bytesTotal).clamp(0, 1);
@@ -176,10 +185,17 @@ class CopyReport {
   bool cancelled = false;
   bool deviceLost = false;
 
+  /// Si no es null, la copia se paró por un problema del disco o la carpeta.
+  StopReason? stopReason;
+
   /// Archivos que no llegaron a intentarse (cancelación o móvil desconectado).
   int pending = 0;
 
   CopyReport(this.destination);
 
-  bool get isComplete => !cancelled && !deviceLost && failed.isEmpty;
+  bool get isComplete =>
+      !cancelled && !deviceLost && stopReason == null && failed.isEmpty;
+
+  /// Quedan archivos sin copiar (por cancelar, desconexión o un problema).
+  bool get isInterrupted => cancelled || deviceLost || stopReason != null;
 }

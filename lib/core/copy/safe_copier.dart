@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../adb/adb_client.dart';
+import 'copy_models.dart';
+import 'free_space.dart';
 
 enum CopyKind { copied, skipped, failed, cancelled }
 
@@ -22,8 +24,12 @@ class CopyOutcome {
   /// El móvil ya no responde: no tiene sentido seguir con el resto.
   final bool deviceGone;
 
+  /// Problema del PC (disco lleno, carpeta que ya no está, sin permiso):
+  /// hay que parar toda la copia.
+  final StopReason? stop;
+
   const CopyOutcome(this.kind,
-      {this.path, this.message, this.detail, this.deviceGone = false});
+      {this.path, this.message, this.detail, this.deviceGone = false, this.stop});
 }
 
 /// Copia UN archivo del móvil al PC sin riesgo:
@@ -40,8 +46,67 @@ class CopyOutcome {
 class SafeCopier {
   final AdbClient adb;
   final Duration timeTolerance;
+  final FreeSpaceProvider freeSpace;
 
-  SafeCopier(this.adb, {this.timeTolerance = const Duration(seconds: 61)});
+  /// Escribe y borra un archivo de prueba en la carpeta (se puede cambiar en tests).
+  final Future<void> Function(String dir) writeProbe;
+
+  SafeCopier(this.adb,
+      {this.timeTolerance = const Duration(seconds: 61),
+      FreeSpaceProvider? freeSpace,
+      Future<void> Function(String dir)? writeProbe})
+      : freeSpace = freeSpace ?? systemFreeSpace,
+        writeProbe = writeProbe ?? _defaultProbe;
+
+  static Future<void> _defaultProbe(String dir) async {
+    final f = File(p.join(dir, '.prueba_${DateTime.now().microsecondsSinceEpoch}'));
+    await f.writeAsString('x');
+    await f.delete();
+  }
+
+  static const stopMessages = {
+    StopReason.diskFull:
+        'No queda espacio en el disco de destino. Libera espacio o elige otra carpeta.',
+    StopReason.destinationMissing:
+        'La carpeta de destino ya no está disponible. Comprueba que el disco '
+            'sigue conectado o elige otra carpeta.',
+    StopReason.noPermission:
+        'No se puede escribir en la carpeta de destino. Elige otra carpeta.',
+  };
+
+  CopyOutcome _stopped(StopReason r, Object? detail) => CopyOutcome(CopyKind.failed,
+      message: stopMessages[r], detail: detail?.toString(), stop: r);
+
+  /// Mira si el fallo viene del PC (disco, carpeta, permisos). `null` si no.
+  Future<StopReason?> _diagnose(String destDir, int neededBytes,
+      {Object? error, String? adbError}) async {
+    final text = '${error ?? ''} ${adbError ?? ''}'.toLowerCase();
+    final code = error is FileSystemException ? error.osError?.errorCode : null;
+    if (text.contains('no space left') ||
+        text.contains('disk full') ||
+        text.contains('no hay suficiente espacio') ||
+        code == 112 ||
+        code == 28) {
+      return StopReason.diskFull;
+    }
+    if (code == 3 || code == 15 || code == 21 || code == 53 || code == 67 || code == 2) {
+      return StopReason.destinationMissing;
+    }
+    if (code == 5 || code == 13 || code == 30) return StopReason.noPermission;
+    if (!await Directory(destDir).exists()) return StopReason.destinationMissing;
+    try {
+      await writeProbe(destDir);
+    } catch (e) {
+      final c = e is FileSystemException ? e.osError?.errorCode : null;
+      if (c == 112 || c == 28) return StopReason.diskFull;
+      return StopReason.noPermission;
+    }
+    try {
+      final free = await freeSpace(destDir);
+      if (free != null && neededBytes > 0 && free < neededBytes) return StopReason.diskFull;
+    } catch (_) {}
+    return null;
+  }
 
   Future<CopyOutcome> copyFile({
     required String remotePath,
@@ -59,6 +124,8 @@ class SafeCopier {
     try {
       await Directory(destDir).create(recursive: true);
     } catch (e) {
+      final why = await _diagnose(destDir, remoteSize, error: e);
+      if (why != null) return _stopped(why, e);
       return CopyOutcome(CopyKind.failed,
           message: 'No se puede crear la carpeta de destino. Elige otra.',
           detail: '$e');
@@ -106,6 +173,10 @@ class SafeCopier {
     }
     if (!result.ok) {
       await _deleteTemp(temp);
+      if (!result.deviceGone) {
+        final why = await _diagnose(destDir, remoteSize, adbError: result.error);
+        if (why != null) return _stopped(why, result.error);
+      }
       return CopyOutcome(CopyKind.failed,
           message: adbErrorMessage(result.error),
           detail: result.error,
@@ -155,6 +226,8 @@ class SafeCopier {
         return CopyOutcome(CopyKind.copied, path: target.path);
       } catch (e) {
         await _deleteTemp(temp);
+        final why = await _diagnose(destDir, remoteSize, error: e);
+        if (why != null) return _stopped(why, e);
         return CopyOutcome(CopyKind.failed,
             message: 'No se pudo guardar el archivo en la carpeta de destino.',
             detail: '$e');

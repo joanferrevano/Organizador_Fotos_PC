@@ -28,3 +28,15 @@ String formatCount(int n) {
 
 /// `1 archivo`, `419 archivos`.
 String filesText(int n) => '${formatCount(n)} ${n == 1 ? 'archivo' : 'archivos'}';
+
+/// "unos 12 minutos", "menos de un minuto", "unas 2 horas y 5 minutos".
+String remainingText(Duration d) {
+  final secs = d.inSeconds;
+  if (secs < 45) return 'menos de un minuto';
+  final mins = (secs / 60).round();
+  if (mins < 60) return 'unos $mins ${mins == 1 ? 'minuto' : 'minutos'}';
+  final h = mins ~/ 60, m = mins % 60;
+  final hs = h == 1 ? '1 hora' : '$h horas';
+  if (m == 0) return 'unas $hs';
+  return 'unas $hs y $m ${m == 1 ? 'minuto' : 'minutos'}';
+}

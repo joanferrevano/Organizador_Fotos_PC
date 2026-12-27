@@ -42,4 +42,17 @@ class SettingsStore {
     await file.parent.create(recursive: true);
     await file.writeAsString(const JsonEncoder.withIndent('  ').convert(data));
   }
+
+  /// `system`, `light` o `dark`. Por defecto, el del sistema.
+  Future<String> loadTheme() async {
+    final v = (await _read())['theme'];
+    return v == 'light' || v == 'dark' ? v as String : 'system';
+  }
+
+  Future<void> saveTheme(String value) async {
+    final data = await _read();
+    data['theme'] = value;
+    await file.parent.create(recursive: true);
+    await file.writeAsString(const JsonEncoder.withIndent('  ').convert(data));
+  }
 }

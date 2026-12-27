@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../theme/app_theme.dart';
 import '../../../../ui/components.dart';
 import '../home_view_model.dart';
 import '../texts.dart';
@@ -37,6 +38,19 @@ class DateSection extends StatelessWidget {
                   label: Text(_labels[m]!),
                   selected: vm.dateMode == m,
                   onSelected: (_) => vm.setDateMode(m),
+                  selectedColor: context.palette.accent,
+                  side: BorderSide(
+                      color: vm.dateMode == m
+                          ? context.palette.accent
+                          : context.palette.border),
+                  labelStyle: TextStyle(
+                    fontSize: 15,
+                    letterSpacing: 0,
+                    fontWeight: vm.dateMode == m ? FontWeight.w600 : FontWeight.w400,
+                    color: vm.dateMode == m
+                        ? context.palette.onAccent
+                        : context.palette.text,
+                  ),
                 ),
             ],
           ),

@@ -17,7 +17,7 @@ void main() {
 
   testWidgets('listo: el botón dice qué copia y cambia al marcar «enviados»', (tester) async {
     final h = makeVm(FakePhone.showcase().adb, destination: _dest);
-    await pumpApp(tester, h.vm, size: const Size(1100, 1150));
+    await pumpApp(tester, h.vm, size: const Size(1100, 800));
     await tester.runAsync(() => h.vm.init());
     await settle(tester, vm: h.vm);
     expect(find.text('Móvil conectado'), findsOneWidget);
@@ -29,36 +29,60 @@ void main() {
     expect(find.text('120 archivos · 17,2 MB'), findsOneWidget);
   });
 
-  testWidgets('sin móvil: se explica y nada se puede tocar', (tester) async {
+  testWidgets('sin móvil: solo los 3 pasos, sin formulario ni botón Copiar', (tester) async {
     final adb = FakeAdb()..device = const DeviceInfo(DeviceStatus.noDevice);
     final h = makeVm(adb, destination: _dest);
-    await pumpApp(tester, h.vm, size: const Size(1100, 1150));
+    await pumpApp(tester, h.vm, size: const Size(1100, 800));
     await tester.runAsync(() => h.vm.init());
     await settle(tester, vm: h.vm);
     expect(find.text('No se encuentra el móvil'), findsOneWidget);
-    expect(find.text('Conecta el móvil para poder copiar.'), findsOneWidget);
-    final button = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(button.onPressed, isNull);
-    await tester.tap(find.text('Capturas de pantalla'), warnIfMissed: false);
+    expect(find.textContaining('Conecta el móvil al ordenador con el cable USB'), findsOneWidget);
+    expect(find.textContaining('Acepta el aviso'), findsOneWidget);
+    expect(find.byType(Checkbox), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.text('Buscar otra vez'), findsOneWidget);
+    // «Cómo activar…» está plegado y se despliega.
+    expect(find.textContaining('Número de compilación'), findsNothing);
+    await tester.tap(find.text('Cómo activar la depuración USB'));
     await tester.pump();
-    expect(h.vm.selected, {MediaSourceKind.camera}, reason: 'bloqueado');
+    expect(find.textContaining('Número de compilación'), findsOneWidget);
   });
 
-  testWidgets('sin destino: el motivo está a la vista y el botón desactivado', (tester) async {
-    final h = makeVm(FakePhone.showcase().adb);
-    await pumpApp(tester, h.vm, size: const Size(1100, 1150));
+  testWidgets('sin permiso: avanza sola al detectar el móvil', (tester) async {
+    final phone = FakePhone.showcase();
+    phone.adb.device = const DeviceInfo(DeviceStatus.unauthorized);
+    final h = makeVm(phone.adb, destination: _dest);
+    await pumpApp(tester, h.vm, size: const Size(1100, 800));
     await tester.runAsync(() => h.vm.init());
     await settle(tester, vm: h.vm);
-    expect(find.text('Elige dónde guardar las copias.'), findsOneWidget);
+    expect(find.text('El móvil necesita tu permiso'), findsOneWidget);
+    expect(find.byType(Checkbox), findsNothing);
+    // El usuario pulsa «Permitir» en el móvil.
+    phone.adb.device = const DeviceInfo(DeviceStatus.ready, serial: 'X', model: 'Demo');
+    await tester.runAsync(() => h.vm.refreshDevice());
+    await settle(tester, vm: h.vm);
+    expect(find.text('Móvil conectado'), findsOneWidget);
+    expect(find.byType(Checkbox), findsWidgets);
+    expect(find.text('Copiar 425 archivos · 8,5 GB'), findsOneWidget);
+  });
+
+  testWidgets('sin destino: el botón principal es «Elegir carpeta»', (tester) async {
+    final h = makeVm(FakePhone.showcase().adb);
+    await pumpApp(tester, h.vm, size: const Size(1100, 800));
+    await tester.runAsync(() => h.vm.init());
+    await settle(tester, vm: h.vm);
+    // Sin carpeta, el botón principal pasa a ser «Elegir carpeta».
     expect(find.text('Elegir carpeta'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+    expect(find.textContaining('Copiar 425'), findsNothing);
+    expect(find.text('Todavía no has elegido dónde guardar las copias'), findsOneWidget);
+    expect(h.vm.blockReason, 'Elige dónde guardar las copias.');
   });
 
   testWidgets('elegir carpeta con el selector la recuerda y activa Copiar', (tester) async {
     final out = _TempDir.make();
     addTearDown(out.cleanup);
     final h = makeVm(FakePhone.showcase().adb, picker: ({String? initialDirectory}) async => out.path);
-    await pumpApp(tester, h.vm, size: const Size(1100, 1150));
+    await pumpApp(tester, h.vm, size: const Size(1100, 800));
     await tester.runAsync(() => h.vm.init());
     await settle(tester, vm: h.vm);
     await tester.tap(find.text('Elegir carpeta'));
@@ -71,15 +95,27 @@ void main() {
 
   testWidgets('con el teclado: Tab llega a las casillas y Espacio las marca', (tester) async {
     final h = makeVm(FakePhone.showcase().adb, destination: _dest);
-    await pumpApp(tester, h.vm, size: const Size(1100, 1150));
+    await pumpApp(tester, h.vm, size: const Size(1100, 800));
     await tester.runAsync(() => h.vm.init());
     await settle(tester, vm: h.vm);
 
-    // Orden: «Ver la pantalla del móvil», Cámara, Capturas…
-    for (var i = 0; i < 3; i++) {
+    // Con Tab se llega a «Capturas de pantalla» (tras Ajustes, Actualizar,
+    // Ver la pantalla y Cámara).
+    var onShots = false;
+    var tabs = 0;
+    for (; tabs < 14 && !onShots; tabs++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
+      final ink = FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<InkWell>();
+      onShots = ink != null &&
+          find
+              .descendant(of: find.byWidget(ink), matching: find.text('Capturas de pantalla'))
+              .evaluate()
+              .isNotEmpty;
     }
+    expect(onShots, isTrue, reason: 'Tab no llega a Capturas de pantalla');
+    expect(tabs, 5, reason: 'Una sola parada de teclado por casilla');
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await settle(tester, vm: h.vm);
     expect(h.vm.selected, contains(MediaSourceKind.screenshots));
@@ -90,7 +126,7 @@ void main() {
     final out = _TempDir.make();
     addTearDown(out.cleanup);
     final h = makeVm(phone.adb, destination: out.path);
-    await pumpApp(tester, h.vm, size: const Size(1100, 1150));
+    await pumpApp(tester, h.vm, size: const Size(1100, 800));
     await tester.runAsync(() => h.vm.init());
     await settle(tester, vm: h.vm);
     // Se llega al botón solo con Tab.
@@ -126,7 +162,7 @@ void main() {
 
   testWidgets('lo dejado fuera: una línea y el detalle desplegable', (tester) async {
     final h = makeVm(FakePhone.showcase().adb, destination: _dest);
-    await pumpApp(tester, h.vm, size: const Size(1100, 1150));
+    await pumpApp(tester, h.vm, size: const Size(1100, 800));
     await tester.runAsync(() => h.vm.init());
     await settle(tester, vm: h.vm);
     expect(find.textContaining('Se dejan fuera 23 archivos'), findsOneWidget);

@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:photo_organizer_pc/core/adb/adb_client.dart';
 import 'package:photo_organizer_pc/core/copy/copy_models.dart';
 import 'package:photo_organizer_pc/core/copy/copy_service.dart';
+import 'package:photo_organizer_pc/core/copy/safe_copier.dart';
 import 'package:photo_organizer_pc/core/media/media_date.dart';
 import 'package:photo_organizer_pc/core/media/media_types.dart';
 
@@ -248,4 +249,73 @@ void main() {
       }
     });
   });
+
+  group('problemas del PC: se para todo con un motivo claro', () {
+    test('disco lleno (lo dice el error): para y deja el resto pendiente', () async {
+      final plan = await scan({MediaSourceKind.camera});
+      var n = 0;
+      adb.onPullStart = (_) async {
+        if (++n == 3) {
+          adb.forcedResult = const PullResult(
+              ok: false, error: 'adb: error: failed to copy: No space left on device');
+        }
+      };
+      final r = await service.run(plan, dest.path);
+      expect(r.stopReason, StopReason.diskFull);
+      expect(r.copied, 2);
+      expect(r.pending, 4);
+      expect(r.failed, isEmpty, reason: 'no es un fallo del archivo');
+      expect(adb.pulled.length, 3, reason: 'no insiste con los demás');
+      expect(dest.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.part')), isEmpty);
+    });
+
+    test('disco lleno (se detecta por el espacio libre)', () async {
+      final svc = CopyService(adb, copier: SafeCopier(adb, freeSpace: (_) async => 10));
+      final plan = await scan({MediaSourceKind.camera});
+      adb.forcedResult = const PullResult(ok: false, error: 'adb: error: failed to copy');
+      final r = await svc.run(plan, dest.path);
+      expect(r.stopReason, StopReason.diskFull);
+    });
+
+    test('la carpeta de destino desaparece a mitad (disco desconectado)', () async {
+      final plan = await scan({MediaSourceKind.camera});
+      final target = Directory(p.join(dest.path, 'subcarpeta'))..createSync();
+      var n = 0;
+      adb.onPullStart = (_) async {
+        if (++n == 3) target.deleteSync(recursive: true);
+      };
+      final r = await service.run(plan, target.path);
+      expect(r.stopReason, StopReason.destinationMissing);
+      expect(r.pending, greaterThan(0));
+      expect(r.failed, isEmpty);
+    });
+
+    test('sin permiso para escribir', () async {
+      final plan = await scan({MediaSourceKind.camera});
+      adb.forcedResult = const PullResult(ok: false, error: 'adb: error: failed to copy');
+      final svc = CopyService(adb,
+          copier: SafeCopier(adb, writeProbe: (_) async {
+            throw const FileSystemException('denegado', '', OSError('Acceso denegado', 5));
+          }));
+      final r = await svc.run(plan, dest.path);
+      expect(r.stopReason, StopReason.noPermission);
+    });
+
+    test('un fallo normal de un archivo NO para la copia', () async {
+      final plan = await scan({MediaSourceKind.camera});
+      adb.contents.remove('${FakePhone.internal}/DCIM/Camera/VID_20260221_030000.mp4');
+      final r = await service.run(plan, dest.path);
+      expect(r.stopReason, isNull);
+      expect(r.copied, 5);
+    });
+
+    test('los bytes de archivos saltados se avisan para el tiempo restante', () async {
+      final plan = await scan({MediaSourceKind.camera});
+      await service.run(plan, dest.path);
+      final events = <CopyProgress>[];
+      await service.run(plan, dest.path, onProgress: events.add);
+      expect(events.last.skippedBytes, greaterThan(0));
+    });
+  });
 }
+

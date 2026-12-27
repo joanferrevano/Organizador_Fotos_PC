@@ -64,11 +64,11 @@ extension PaletteOf on BuildContext {
   AppPalette get palette => Theme.of(this).extension<AppPalette>()!;
 }
 
-/// Tamaños de letra: 22 para el título, 14 para el texto, 12 para lo secundario.
+/// Tamaños de letra: 24 para el título, 15 para el texto, 13 para el detalle.
 class AppText {
-  static const title = 22.0;
-  static const body = 14.0;
-  static const small = 12.0;
+  static const title = 24.0;
+  static const body = 15.0;
+  static const small = 13.0;
 }
 
 class AppTheme {
@@ -101,8 +101,22 @@ class AppTheme {
             fontSize: size,
             fontWeight: w,
             color: c ?? p.text,
+            letterSpacing: 0,
             height: 1.4);
-    final text = base.textTheme.copyWith(
+    TextStyle? flat(TextStyle? s) => s?.copyWith(letterSpacing: 0);
+    final t0 = base.textTheme;
+    final flatBase = t0.copyWith(
+      displayLarge: flat(t0.displayLarge), displayMedium: flat(t0.displayMedium),
+      displaySmall: flat(t0.displaySmall), headlineLarge: flat(t0.headlineLarge),
+      headlineMedium: flat(t0.headlineMedium), headlineSmall: flat(t0.headlineSmall),
+      titleLarge: flat(t0.titleLarge), titleMedium: flat(t0.titleMedium),
+      titleSmall: flat(t0.titleSmall), bodyLarge: flat(t0.bodyLarge),
+      bodyMedium: flat(t0.bodyMedium), bodySmall: flat(t0.bodySmall),
+      labelLarge: flat(t0.labelLarge), labelMedium: flat(t0.labelMedium),
+      labelSmall: flat(t0.labelSmall),
+    );
+    final text = flatBase.copyWith(
+      bodyLarge: t(AppText.body),
       headlineSmall: t(AppText.title, w: FontWeight.w600),
       titleMedium: t(AppText.body, w: FontWeight.w600),
       bodyMedium: t(AppText.body),

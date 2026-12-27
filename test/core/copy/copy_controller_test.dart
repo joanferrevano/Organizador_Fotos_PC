@@ -66,7 +66,8 @@ void main() {
     await c.start(camera);
     expect(pickerCalls, 1);
     expect(c.report!.copied, 6);
-    expect(c.successMessage, 'Copiados 6, saltados 0.');
+    expect(c.report!.skipped, 0);
+    expect(c.errorMessage, isNull);
     expect(Directory(p.join(picked, 'Cámara')).existsSync(), isTrue);
 
     final c2 = make(); // otra sesión de la app
@@ -136,9 +137,9 @@ void main() {
     };
     await c.start(camera);
     expect(c.report!.deviceLost, isTrue);
-    expect(c.errorMessage, contains('Se ha perdido la conexión'));
-    expect(c.errorMessage, contains('seguirá por donde iba'));
-    expect(c.errorMessage, contains('Faltan 4'));
+    expect(c.report!.pending, 4);
+    expect(c.report!.copied, 2);
+    expect(c.report!.stopReason, isNull);
   });
 
   test('cancelar desde el controlador', () async {
@@ -149,7 +150,7 @@ void main() {
     };
     await c.start(camera);
     expect(c.report!.cancelled, isTrue);
-    expect(c.successMessage, contains('Copia cancelada'));
+    expect(c.report!.pending, greaterThan(0));
     expect(c.isBusy, isFalse);
   });
 
@@ -157,8 +158,9 @@ void main() {
     final c = make();
     adb.contents.remove('${FakePhone.internal}/DCIM/Camera/VID_20260221_030000.mp4');
     await c.start(camera);
-    expect(c.errorMessage, contains('fallidos 1'));
-    expect(c.errorDetail, contains('VID_20260221_030000.mp4'));
+    expect(c.report!.failed, hasLength(1));
+    expect(c.report!.failed.single.name, 'VID_20260221_030000.mp4');
+    expect(c.report!.failed.single.message, isNotEmpty);
   });
 
   test('hay un resumen de lo dejado fuera para mostrar', () async {

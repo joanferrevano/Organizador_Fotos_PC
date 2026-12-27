@@ -2,19 +2,26 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Ancho máximo del contenido: en ventanas grandes no se estira.
-const double kContentMaxWidth = 760;
+/// Ancho a partir del cual la pantalla pasa a dos columnas.
+const double kWideBreakpoint = 1000;
+
+/// Ancho máximo del contenido: en una columna y en dos.
+const double kNarrowMaxWidth = 720;
+const double kWideMaxWidth = 1080;
 
 /// Centra el contenido con el ancho máximo y un margen que se adapta.
 class CenteredContent extends StatelessWidget {
   final Widget child;
-  const CenteredContent({super.key, required this.child});
+  final double? maxWidth;
+  const CenteredContent({super.key, required this.child, this.maxWidth});
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+        constraints: BoxConstraints(
+            maxWidth: maxWidth ?? (width >= kWideBreakpoint ? kWideMaxWidth : kNarrowMaxWidth)),
         child: Padding(
           padding: EdgeInsets.symmetric(
               horizontal: MediaQuery.sizeOf(context).width < 560 ? 16 : 24),
@@ -36,7 +43,7 @@ class Section extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.only(top: 28),
+      padding: const EdgeInsets.only(top: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -54,6 +61,7 @@ class Section extends StatelessWidget {
 }
 
 /// Casilla con título, explicación y un dato a la derecha (p. ej. «412 archivos»).
+/// Una sola parada de teclado por fila: Tab llega, Espacio o Intro marcan.
 class OptionRow extends StatelessWidget {
   final String title;
   final String? description;
@@ -73,23 +81,54 @@ class OptionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return CheckboxListTile(
-      value: value,
-      onChanged: onChanged == null ? null : (v) => onChanged!(v ?? false),
-      controlAffinity: ListTileControlAffinity.leading,
-      contentPadding: EdgeInsets.zero,
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      title: Text(title, style: text.bodyMedium),
-      subtitle: description == null ? null : Text(description!, style: text.bodySmall),
-      secondary: trailing == null
-          ? null
-          : ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 190),
-              child: Text(trailing!,
-                  textAlign: TextAlign.right, style: text.bodySmall),
+    final enabled = onChanged != null;
+    return MergeSemantics(
+      child: Semantics(
+        checked: value,
+        enabled: enabled,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: enabled ? () => onChanged!(!value) : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeFocus(
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: Checkbox(value: value, onChanged: (_) {}),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: text.bodyMedium),
+                      if (description != null)
+                        Text(description!, style: text.bodySmall),
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: 12),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 170),
+                    child: Text(trailing!,
+                        textAlign: TextAlign.right, style: text.bodySmall),
+                  ),
+                ],
+              ],
             ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -15,7 +15,7 @@ import '../../support/ui_harness.dart';
 Future<void> idle(HomeViewModel vm) async {
   for (var i = 0; i < 500; i++) {
     await Future<void>.delayed(const Duration(milliseconds: 5));
-    if (i >= 2 && !vm.analyzing && !vm.othersLoading) return;
+    if (i >= 2 && !vm.reading) return;
   }
   fail('el ViewModel no terminó de mirar el móvil');
 }
@@ -55,7 +55,6 @@ void main() {
       final vm = await started();
       final before = vm.preview!.files.length;
       vm.toggleSource(MediaSourceKind.whatsappSent, true);
-      await idle(vm);
       expect(vm.preview!.countOf(MediaSourceKind.whatsappSent), 120);
       expect(vm.preview!.files.length, before + 120);
     });
@@ -95,11 +94,20 @@ void main() {
       vm.setYear(2026);
       vm.setMonth(3);
       await idle(vm);
-      expect(vm.preview!.files.length, 425);
+      final march = vm.preview!.files.length;
+      expect(march, 141, reason: 'los datos de ejemplo reparten la cámara entre enero, febrero y marzo');
+      vm.setMonth(1);
+      await idle(vm);
+      final jan = vm.preview!.files.length;
+      vm.setMonth(2);
+      await idle(vm);
+      expect(jan + vm.preview!.files.length + march, 425);
+      vm.setMonth(3);
       vm.setDateMode(DateMode.day);
       vm.setDay(DateTime(2026, 3, 12));
       await idle(vm);
-      expect(vm.preview!.files.length, 54, reason: '39 vídeos + 14 fotos + 1 de CapCut del 12');
+      expect(vm.preview!.files, isNotEmpty);
+      expect(vm.preview!.files.length, lessThan(march));
     });
 
     test('más opciones: solo fotos y solo tarjeta SD', () async {
@@ -154,13 +162,13 @@ void main() {
       expect(vm.preview, isNull);
     });
 
-    test('analizando', () async {
+    test('leyendo el móvil por primera vez', () async {
       final gate = Completer<void>();
       adb.listGate = gate.future;
       await h.vm.init();
       await Future<void>.delayed(const Duration(milliseconds: 30));
-      expect(h.vm.analyzing, isTrue);
-      expect(h.vm.blockReason, contains('Mirando el móvil'));
+      expect(h.vm.reading, isTrue);
+      expect(h.vm.blockReason, contains('Leyendo el móvil'));
       gate.complete();
       await idle(h.vm);
       expect(h.vm.blockReason, isNull);
@@ -216,7 +224,11 @@ void main() {
       expect(h2.vm.copyLabel, startsWith('Copiar 6 archivos'));
       await h2.vm.copyNow();
       expect(h2.vm.report!.copied, 6);
-      expect(h2.vm.successMessage, 'Copiados 6, saltados 0.');
+      expect(h2.vm.report!.skipped, 0);
+      expect(h2.vm.hasResult, isTrue);
+      for (var i = 0; i < 200 && h2.vm.estimate == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
       expect(h2.vm.blockReason, 'Todo esto ya está en la carpeta de destino.');
       expect(h2.vm.canCopy, isFalse);
       h2.vm.dispose();

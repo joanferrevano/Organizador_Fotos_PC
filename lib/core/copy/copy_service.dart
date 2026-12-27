@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 
 import '../adb/adb_client.dart';
 import '../media/media_date.dart';
 import '../media/media_types.dart';
 import 'copy_models.dart';
+import 'media_catalog.dart';
 import 'safe_copier.dart';
 
 class DeviceNotReady implements Exception {
@@ -22,26 +25,6 @@ class CopyService {
   static const _waLegacy = '$internalRoot/WhatsApp/Media';
 
   CopyService(this.adb, {SafeCopier? copier}) : copier = copier ?? SafeCopier(adb);
-
-  static const folderNames = {
-    MediaSourceKind.camera: 'Cámara',
-    MediaSourceKind.screenshots: 'Capturas',
-    MediaSourceKind.capcut: 'CapCut',
-    MediaSourceKind.whatsappReceived: 'WhatsApp - Recibidas',
-    MediaSourceKind.whatsappSent: 'WhatsApp - Enviadas',
-    MediaSourceKind.other: 'Otras carpetas',
-  };
-
-  // Un archivo que entra por dos orígenes se queda con el primero de esta lista
-  // (CapCut antes que Cámara: los vídeos de CapCut están dentro de DCIM/Camera).
-  static const _claimOrder = [
-    MediaSourceKind.capcut,
-    MediaSourceKind.camera,
-    MediaSourceKind.screenshots,
-    MediaSourceKind.whatsappReceived,
-    MediaSourceKind.whatsappSent,
-    MediaSourceKind.other,
-  ];
 
   // ------------------------------------------------------------- volúmenes
 
@@ -64,133 +47,12 @@ class CopyService {
 
   // ----------------------------------------------------------------- escaneo
 
-  Future<CopyPlan> scan(CopyRequest request) async {
-    await ensureDevice();
-    final volumes = await _volumes(request.volume);
-    final files = <PlannedFile>[];
-    final claimed = <String>{};
-    final seenLeftOut = <String>{};
-    final leftOut = LeftOut();
-    final missing = <String>[];
-    var duplicates = 0;
-    var undated = 0;
+  /// Lee el móvil y devuelve lo que se copiaría con [request]. Para filtrar
+  /// muchas veces, mejor `loadCatalog()` una vez y `catalog.plan(...)`.
+  Future<CopyPlan> scan(CopyRequest request) async =>
+      (await loadCatalog()).plan(request);
 
-    for (final source in _claimOrder.where(request.sources.contains)) {
-      for (final dir in _dirsFor(source, volumes, request)) {
-        final entries = await adb.listDir(dir);
-        if (entries == null) {
-          if (!missing.contains(dir)) missing.add(dir);
-          continue;
-        }
-        for (final e in entries) {
-          if (e.isDirectory) continue;
-          final path = '$dir/${e.name}';
-
-          // Cada origen decide si el archivo le corresponde.
-          if (source == MediaSourceKind.capcut && !MediaTypes.isCapCut(e.name)) {
-            continue;
-          }
-          if (e.name.startsWith('.')) {
-            if (seenLeftOut.add(path)) {
-              leftOut.add(
-                  e.name.startsWith('.trashed')
-                      ? LeftOutReason.trashed
-                      : LeftOutReason.hidden,
-                  e.name);
-            }
-            continue;
-          }
-          if (!MediaTypes.isMedia(e.name)) {
-            if (seenLeftOut.add(path)) leftOut.add(LeftOutReason.notMedia, e.name);
-            continue;
-          }
-          if (!MediaTypes.matches(e.name, request.type)) continue;
-
-          final date = MediaDateParser.resolve(e.name, e.modified);
-          if (!request.dateFilter.matches(date)) {
-            if (!date.hasDate) undated++;
-            continue;
-          }
-          if (!claimed.add(path)) {
-            duplicates++;
-            continue;
-          }
-          files.add(PlannedFile(
-            remotePath: path,
-            name: e.name,
-            size: e.size,
-            modified: e.modified,
-            date: date,
-            source: source,
-            folder: _folderFor(source, dir),
-          ));
-        }
-      }
-    }
-
-    // Stickers de WhatsApp: no se copian, pero se cuentan para el aviso.
-    if (request.sources.contains(MediaSourceKind.whatsappReceived) ||
-        request.sources.contains(MediaSourceKind.whatsappSent)) {
-      for (final base in const [_waScoped, _waLegacy]) {
-        for (final d in const ['WhatsApp Stickers', 'WhatsApp Backup Excluded Stickers']) {
-          for (final e in await adb.listDir('$base/$d') ?? <RemoteEntry>[]) {
-            if (!e.isDirectory && !e.name.startsWith('.')) {
-              leftOut.add(LeftOutReason.stickers, e.name);
-            }
-          }
-        }
-      }
-    }
-
-    return CopyPlan(
-      files: files,
-      leftOut: leftOut,
-      duplicatesAvoided: duplicates,
-      missingFolders: missing,
-      undatedExcluded: undated,
-    );
-  }
-
-  List<String> _dirsFor(MediaSourceKind source, List<({String root, bool sd})> volumes,
-      CopyRequest request) {
-    switch (source) {
-      case MediaSourceKind.camera:
-      case MediaSourceKind.capcut:
-        return [for (final v in volumes) '${v.root}/DCIM/Camera'];
-      case MediaSourceKind.screenshots:
-        return [
-          for (final v in volumes) ...['${v.root}/DCIM/Screenshots', '${v.root}/Pictures/Screenshots']
-        ];
-      case MediaSourceKind.whatsappReceived:
-        return [
-          for (final b in const [_waScoped, _waLegacy]) ...[
-            '$b/WhatsApp Images', '$b/WhatsApp Images/Private',
-            '$b/WhatsApp Video', '$b/WhatsApp Video/Private',
-          ]
-        ];
-      case MediaSourceKind.whatsappSent:
-        return [
-          for (final b in const [_waScoped, _waLegacy]) ...[
-            '$b/WhatsApp Images/Sent', '$b/WhatsApp Video/Sent',
-          ]
-        ];
-      case MediaSourceKind.other:
-        return request.otherFolders.toList();
-    }
-  }
-
-  String _folderFor(MediaSourceKind source, String dir) {
-    if (source != MediaSourceKind.other) return folderNames[source]!;
-    return p.posix.join(folderNames[source]!, albumName(dir));
-  }
-
-  /// `/storage/X/DCIM/The Weeknd Concierto` → `DCIM - The Weeknd Concierto`.
-  static String albumName(String dir) {
-    final parts = dir.split('/').where((s) => s.isNotEmpty).toList();
-    // [storage, emulated, 0, …] o [storage, ABCD-1234, …]
-    final rest = parts.skip(parts.length > 2 && parts[1] == 'emulated' ? 3 : 2).toList();
-    return rest.isEmpty ? 'Raíz' : rest.join(' - ');
-  }
+  static String albumName(String dir) => MediaCatalog.albumName(dir);
 
   // ---------------------------------------------------- otras carpetas
 
@@ -199,7 +61,12 @@ class CopyService {
   Future<List<OtherFolder>> discoverOtherFolders(
       {VolumeScope scope = VolumeScope.all}) async {
     await ensureDevice();
-    final found = <OtherFolder>[];
+    return [for (final w in await _walkOthers(scope)) w.folder];
+  }
+
+  Future<List<({OtherFolder folder, List<RemoteEntry> entries})>> _walkOthers(
+      VolumeScope scope) async {
+    final found = <({OtherFolder folder, List<RemoteEntry> entries})>[];
     for (final v in await _volumes(scope)) {
       final covered = {
         '${v.root}/DCIM/Camera',
@@ -222,8 +89,11 @@ class CopyService {
           }
         }
         if (count > 0) {
-          found.add(OtherFolder(
-              path: dir, label: albumName(dir), onSd: v.sd, files: count, bytes: bytes));
+          found.add((
+            folder: OtherFolder(
+                path: dir, label: albumName(dir), onSd: v.sd, files: count, bytes: bytes),
+            entries: entries,
+          ));
         }
       }
 
@@ -232,10 +102,133 @@ class CopyService {
       }
     }
     found.sort((a, b) {
+      final c = a.folder.onSd == b.folder.onSd ? 0 : (a.folder.onSd ? 1 : -1);
+      return c != 0 ? c : a.folder.label.compareTo(b.folder.label);
+    });
+    return found;
+  }
+
+  // ------------------------------------------------------------ catálogo
+
+  /// Lee el móvil UNA vez (todas las memorias y todos los orígenes). Después,
+  /// `catalog.plan(...)` filtra en memoria sin volver a hablar con el móvil.
+  Future<MediaCatalog> loadCatalog() async {
+    await ensureDevice();
+    final files = <CatalogFile>[];
+    final left = <CatalogLeftOut>[];
+    final missing = <String>[];
+
+    void ingest(List<RemoteEntry> entries, Set<MediaSourceKind> kinds,
+        {required bool onSd, bool agnostic = false, String? otherPath, required String dir}) {
+      for (final e in entries) {
+        if (e.isDirectory) continue;
+        final claimants = {...kinds};
+        if (kinds.contains(MediaSourceKind.camera) && MediaTypes.isCapCut(e.name)) {
+          claimants.add(MediaSourceKind.capcut);
+        }
+        if (e.name.startsWith('.')) {
+          left.add(CatalogLeftOut(
+              e.name.startsWith('.trashed') ? LeftOutReason.trashed : LeftOutReason.hidden,
+              e.name, claimants,
+              onSd: onSd, volumeAgnostic: agnostic, otherPath: otherPath));
+        } else if (!MediaTypes.isMedia(e.name)) {
+          left.add(CatalogLeftOut(LeftOutReason.notMedia, e.name, claimants,
+              onSd: onSd, volumeAgnostic: agnostic, otherPath: otherPath));
+        } else {
+          files.add(CatalogFile(
+            remotePath: '$dir/${e.name}',
+            name: e.name,
+            size: e.size,
+            modified: e.modified,
+            date: MediaDateParser.resolve(e.name, e.modified),
+            onSd: onSd,
+            volumeAgnostic: agnostic,
+            claimants: claimants,
+            otherPath: otherPath,
+          ));
+        }
+      }
+    }
+
+    Future<void> read(String dir, Set<MediaSourceKind> kinds,
+        {required bool onSd, bool agnostic = false}) async {
+      final entries = await adb.listDir(dir);
+      if (entries == null) {
+        missing.add(dir);
+        return;
+      }
+      ingest(entries, kinds, onSd: onSd, agnostic: agnostic, dir: dir);
+    }
+
+    // Las lecturas son independientes: se hacen varias a la vez para que la
+    // primera lectura (la única lenta) tarde menos.
+    final jobs = <Future<void> Function()>[];
+    for (final v in await _volumes(VolumeScope.all)) {
+      jobs.add(() => read('${v.root}/DCIM/Camera', {MediaSourceKind.camera}, onSd: v.sd));
+      jobs.add(() => read('${v.root}/DCIM/Screenshots', {MediaSourceKind.screenshots}, onSd: v.sd));
+      jobs.add(() => read('${v.root}/Pictures/Screenshots', {MediaSourceKind.screenshots}, onSd: v.sd));
+    }
+    for (final b in const [_waScoped, _waLegacy]) {
+      for (final d in const [
+        'WhatsApp Images', 'WhatsApp Images/Private',
+        'WhatsApp Video', 'WhatsApp Video/Private',
+        'WhatsApp Animated Gifs', 'WhatsApp Animated Gifs/Private',
+      ]) {
+        jobs.add(() => read('$b/$d', {MediaSourceKind.whatsappReceived}, onSd: false, agnostic: true));
+      }
+      for (final d in const [
+        'WhatsApp Images/Sent', 'WhatsApp Video/Sent', 'WhatsApp Animated Gifs/Sent',
+      ]) {
+        jobs.add(() => read('$b/$d', {MediaSourceKind.whatsappSent}, onSd: false, agnostic: true));
+      }
+      // Notas de vídeo: una carpeta por semana.
+      jobs.add(() async {
+        final weeks = await adb.listDir('$b/WhatsApp Video Notes');
+        for (final w in weeks ?? <RemoteEntry>[]) {
+          if (w.isDirectory) {
+            await read('$b/WhatsApp Video Notes/${w.name}', {MediaSourceKind.whatsappReceived},
+                onSd: false, agnostic: true);
+          } else {
+            ingest([w], {MediaSourceKind.whatsappReceived},
+                onSd: false, agnostic: true, dir: '$b/WhatsApp Video Notes');
+          }
+        }
+      });
+      for (final d in const ['WhatsApp Stickers', 'WhatsApp Backup Excluded Stickers']) {
+        jobs.add(() async {
+          for (final e in await adb.listDir('$b/$d') ?? <RemoteEntry>[]) {
+            if (!e.isDirectory && !e.name.startsWith('.')) {
+              left.add(CatalogLeftOut(LeftOutReason.stickers, e.name,
+                  {MediaSourceKind.whatsappReceived, MediaSourceKind.whatsappSent},
+                  volumeAgnostic: true));
+            }
+          }
+        });
+      }
+    }
+    final others = <OtherFolder>[];
+    jobs.add(() async {
+      for (final w in await _walkOthers(VolumeScope.all)) {
+        others.add(w.folder);
+        ingest(w.entries, {MediaSourceKind.other},
+            onSd: w.folder.onSd, otherPath: w.folder.path, dir: w.folder.path);
+      }
+    });
+    // Hasta 4 lecturas a la vez.
+    var next = 0;
+    Future<void> worker() async {
+      while (next < jobs.length) {
+        await jobs[next++]();
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < 4; i++) worker()]);
+    others.sort((a, b) {
       final c = a.onSd == b.onSd ? 0 : (a.onSd ? 1 : -1);
       return c != 0 ? c : a.label.compareTo(b.label);
     });
-    return found;
+    files.sort((a, b) => a.remotePath.compareTo(b.remotePath));
+    return MediaCatalog(files: files, leftOut: left, others: others, missingFolders: missing);
   }
 
   // --------------------------------------------------------- estimación
@@ -248,15 +241,34 @@ class CopyService {
   }
 
   /// Cuánto queda realmente por copiar (lo que ya está igual en el destino no
-  /// cuenta). No copia nada.
+  /// cuenta). No copia nada. Lee cada carpeta del destino una sola vez.
   Future<PlanEstimate> estimate(CopyPlan plan, String destRoot) async {
     var there = 0, files = 0, bytes = 0;
+    final listed = <String, Set<String>?>{};
+    Future<Set<String>?> namesIn(String dir) async {
+      if (listed.containsKey(dir)) return listed[dir];
+      Set<String>? names;
+      final d = Directory(dir);
+      if (await d.exists()) {
+        names = {
+          await for (final e in d.list(followLinks: false))
+            if (e is File) p.basename(e.path).toLowerCase()
+        };
+      }
+      return listed[dir] = names;
+    }
+
     for (final f in plan.files) {
-      final existing = await copier.findIdentical(
-          destDir: targetDir(f, destRoot),
-          name: f.name,
-          remoteSize: f.size,
-          remoteModified: f.modified);
+      final dir = targetDir(f, destRoot);
+      final names = await namesIn(dir);
+      String? existing;
+      if (names != null && names.contains(f.name.toLowerCase())) {
+        existing = await copier.findIdentical(
+            destDir: dir,
+            name: f.name,
+            remoteSize: f.size,
+            remoteModified: f.modified);
+      }
       if (existing != null) {
         there++;
       } else {
@@ -281,6 +293,7 @@ class CopyService {
     final total = plan.files.length;
     final bytesTotal = plan.totalBytes;
     var bytesBefore = 0;
+    var skippedBytes = 0;
 
     for (var i = 0; i < total; i++) {
       final f = plan.files[i];
@@ -297,6 +310,7 @@ class CopyService {
             fileTotal: f.size,
             bytesDone: bytesBefore + fileBytes,
             bytesTotal: bytesTotal,
+            skippedBytes: skippedBytes,
           ));
       emit(0);
 
@@ -317,10 +331,16 @@ class CopyService {
           report.bytesCopied += f.size;
         case CopyKind.skipped:
           report.skipped++;
+          skippedBytes += f.size;
         case CopyKind.cancelled:
           report.cancelled = true;
           report.pending = total - i;
         case CopyKind.failed:
+          if (outcome.stop != null) {
+            report.stopReason = outcome.stop;
+            report.pending = total - i;
+            break;
+          }
           var lost = outcome.deviceGone;
           if (!lost) lost = !(await adb.deviceInfo()).isReady;
           if (lost) {
@@ -333,7 +353,7 @@ class CopyService {
                 f.name, outcome.message ?? 'No se pudo copiar.', outcome.detail));
           }
       }
-      if (report.cancelled || report.deviceLost) break;
+      if (report.cancelled || report.deviceLost || report.stopReason != null) break;
     }
     return report;
   }

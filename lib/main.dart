@@ -18,7 +18,11 @@ class OrganizadorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => HomeViewModel(adb: ADBService()),
-      child: const AppShell(),
+      child: Builder(
+        builder: (context) => AppShell(
+          themeMode: context.select<HomeViewModel, ThemeMode>((vm) => vm.themeMode),
+        ),
+      ),
     );
   }
 }

@@ -1,6 +1,7 @@
 // Prueba REAL con un móvil conectado. Solo LEE del móvil y copia a una
-// carpeta temporal del PC. Se ejecuta con:
-//   PHONE_TESTS=1 flutter test test/integration/phone_copy_test.dart
+// carpeta temporal del PC. Si no hay móvil (o no está autorizado, o ya no
+// existen los archivos de ejemplo) cada prueba se salta sola, sin fallar.
+// Para forzar que no se ejecute: SKIP_PHONE_TESTS=1
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -13,11 +14,18 @@ const _wa = '/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media';
 const _camera = '/storage/emulated/0/DCIM/Camera';
 
 void main() {
-  final skip = Platform.environment['PHONE_TESTS'] == null
-      ? 'Pon PHONE_TESTS=1 y conecta el móvil'
-      : false;
   late Directory dest;
   late ADBService adb;
+  var phoneReady = false;
+
+  setUpAll(() async {
+    if (Platform.environment['SKIP_PHONE_TESTS'] != null) return;
+    try {
+      phoneReady = (await ADBService().deviceInfo()).isReady;
+    } catch (_) {
+      phoneReady = false;
+    }
+  });
 
   setUp(() {
     dest = Directory.systemTemp.createTempSync('phone_copy_');
@@ -25,7 +33,28 @@ void main() {
   });
   tearDown(() => dest.deleteSync(recursive: true));
 
+  /// Devuelve la entrada del móvil o null (y marca la prueba como saltada).
+  Future<RemoteEntry?> find(String dir, String name) async {
+    if (!phoneReady) {
+      markTestSkipped('No hay móvil conectado y autorizado.');
+      return null;
+    }
+    final entries = await adb.listDir(dir);
+    for (final e in entries ?? const <RemoteEntry>[]) {
+      if (e.name == name) return e;
+    }
+    markTestSkipped('En el móvil ya no existe $dir/$name.');
+    return null;
+  }
+
+  bool ready() {
+    if (phoneReady) return true;
+    markTestSkipped('No hay móvil conectado y autorizado.');
+    return false;
+  }
+
   test('móvil listo y carpetas de WhatsApp (con espacios) detectadas', () async {
+    if (!ready()) return;
     final info = await adb.deviceInfo();
     stdout.writeln('móvil: ${info.status} ${info.model}');
     expect(info.isReady, isTrue);
@@ -33,11 +62,11 @@ void main() {
     expect(await adb.checkDirectoryExists('$_wa/WhatsApp Video'), isTrue);
     expect(await adb.checkDirectoryExists('$_wa/WhatsApp Inexistente'), isFalse);
     stdout.writeln('SD detectada: ${await adb.detectSDCameraPath()}');
-  }, skip: skip);
+  });
 
   test('copia real de una imagen de WhatsApp (ruta con espacios) y no la repite', () async {
-    final entries = await adb.listDir('$_wa/WhatsApp Images');
-    final e = entries!.firstWhere((x) => x.name == 'IMG-20260122-WA0020.jpg');
+    final e = await find('$_wa/WhatsApp Images', 'IMG-20260122-WA0020.jpg');
+    if (e == null) return;
     final copier = SafeCopier(adb);
     Future<CopyOutcome> go() => copier.copyFile(
         remotePath: '$_wa/WhatsApp Images/${e.name}',
@@ -52,11 +81,11 @@ void main() {
     stdout.writeln('WhatsApp: ${p.basename(f.path)} ${f.lengthSync()} B, fecha ${f.lastModifiedSync()}');
     expect((await go()).kind, CopyKind.skipped);
     expect(dest.listSync().length, 1);
-  }, skip: skip);
+  });
 
   test('copia real de un vídeo lv_0_… (26 MB): tamaño y fecha', () async {
-    final entries = await adb.listDir(_camera);
-    final e = entries!.firstWhere((x) => x.name == 'lv_0_20260628175344.mp4');
+    final e = await find(_camera, 'lv_0_20260628175344.mp4');
+    if (e == null) return;
     final o = await SafeCopier(adb).copyFile(
         remotePath: '$_camera/${e.name}',
         remoteSize: e.size,
@@ -66,9 +95,10 @@ void main() {
     expect(o.kind, CopyKind.copied, reason: '${o.message} ${o.detail}');
     expect(File(o.path!).lengthSync(), e.size);
     stdout.writeln('lv_0: ${o.path} ${e.size} B, fecha ${File(o.path!).lastModifiedSync()}');
-  }, skip: skip);
+  });
 
   test('archivo que no existe: falla con mensaje y no deja nada', () async {
+    if (!ready()) return;
     final o = await SafeCopier(adb).copyFile(
         remotePath: '$_camera/NO_EXISTE.jpg',
         remoteSize: 10,
@@ -78,11 +108,11 @@ void main() {
     expect(o.kind, CopyKind.failed);
     stdout.writeln('mensaje: ${o.message} | detalle: ${o.detail}');
     expect(dest.listSync(), isEmpty);
-  }, skip: skip);
+  });
 
   test('cancelar un vídeo de 102 MB a mitad: sin temporal ni archivo final', () async {
-    final entries = await adb.listDir(_camera);
-    final e = entries!.firstWhere((x) => x.name == 'lv_0_20261009193940.mp4');
+    final e = await find(_camera, 'lv_0_20261009193940.mp4');
+    if (e == null) return;
     final token = CancelToken();
     Future.delayed(const Duration(milliseconds: 120), token.cancel);
     final o = await SafeCopier(adb).copyFile(
@@ -95,11 +125,12 @@ void main() {
     stdout.writeln('resultado: ${o.kind}, restos en destino: ${dest.listSync()}');
     expect(o.kind, CopyKind.cancelled);
     expect(dest.listSync(), isEmpty);
-  }, skip: skip);
+  });
 
   test('pullFile (compatibilidad) con ruta con espacios', () async {
+    if (await find('$_wa/WhatsApp Images', 'IMG-20260122-WA0020.jpg') == null) return;
     final out = await adb.pullFile(
         '$_wa/WhatsApp Images/IMG-20260122-WA0020.jpg', p.join(dest.path, 'x.jpg'));
     expect(File(out).existsSync(), isTrue);
-  }, skip: skip);
+  });
 }

@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:photo_organizer_pc/core/adb/adb_service.dart';
 import 'package:photo_organizer_pc/features/organizer/domain/models/transfer_progress.dart';
 import 'package:path/path.dart' as path;
+import 'package:photo_organizer_pc/core/copy/month_organizer.dart';
+import 'package:photo_organizer_pc/core/media/media_date.dart';
+import 'package:photo_organizer_pc/core/media/media_selector.dart';
+import 'package:photo_organizer_pc/core/media/media_types.dart';
 
 class WhatsAppViewModel extends ChangeNotifier {
   final ADBService adbService;
@@ -23,10 +27,6 @@ class WhatsAppViewModel extends ChangeNotifier {
 
   static const String _whatsAppVideosPath =
       '/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video';
-
-  // Extensiones permitidas
-  static const List<String> _imageExtensions = ['.jpg', '.jpeg', '.png', '.heic'];
-  static const List<String> _videoExtensions = ['.mp4', '.mov', '.3gp', '.avi', '.hevc', '.mkv'];
 
   // Meses en español
   static const Map<int, String> _months = {
@@ -123,7 +123,7 @@ class WhatsAppViewModel extends ChangeNotifier {
       operation: () => _copyMediaByYear(
         sourcePath: _whatsAppImagesPath,
         year: year,
-        extensions: _imageExtensions,
+        type: MediaTypeFilter.images,
         mediaType: 'imágenes',
       ),
       successMessage: '✅ Imágenes WhatsApp del año $year copiadas',
@@ -143,7 +143,7 @@ class WhatsAppViewModel extends ChangeNotifier {
         sourcePath: _whatsAppImagesPath,
         year: year,
         month: month,
-        extensions: _imageExtensions,
+        type: MediaTypeFilter.images,
         mediaType: 'imágenes',
       ),
       successMessage: '✅ Imágenes WhatsApp de $monthName $year copiadas',
@@ -161,7 +161,7 @@ class WhatsAppViewModel extends ChangeNotifier {
       operation: () => _copyMediaByDate(
         sourcePath: _whatsAppImagesPath,
         date: date,
-        extensions: _imageExtensions,
+        type: MediaTypeFilter.images,
         mediaType: 'imágenes',
       ),
       successMessage: '✅ Imágenes WhatsApp de $dateStr copiadas',
@@ -179,7 +179,7 @@ class WhatsAppViewModel extends ChangeNotifier {
       operation: () => _copyMediaByYear(
         sourcePath: _whatsAppVideosPath,
         year: year,
-        extensions: _videoExtensions,
+        type: MediaTypeFilter.videos,
         mediaType: 'vídeos',
       ),
       successMessage: '✅ Vídeos WhatsApp del año $year copiados',
@@ -199,7 +199,7 @@ class WhatsAppViewModel extends ChangeNotifier {
         sourcePath: _whatsAppVideosPath,
         year: year,
         month: month,
-        extensions: _videoExtensions,
+        type: MediaTypeFilter.videos,
         mediaType: 'vídeos',
       ),
       successMessage: '✅ Vídeos WhatsApp de $monthName $year copiados',
@@ -217,7 +217,7 @@ class WhatsAppViewModel extends ChangeNotifier {
       operation: () => _copyMediaByDate(
         sourcePath: _whatsAppVideosPath,
         date: date,
-        extensions: _videoExtensions,
+        type: MediaTypeFilter.videos,
         mediaType: 'vídeos',
       ),
       successMessage: '✅ Vídeos WhatsApp de $dateStr copiados',
@@ -230,7 +230,7 @@ class WhatsAppViewModel extends ChangeNotifier {
   Future<void> _copyMediaByYear({
     required String sourcePath,
     required int year,
-    required List<String> extensions,
+    required MediaTypeFilter type,
     required String mediaType,
   }) async {
     final dirExists = await adbService.checkDirectoryExists(sourcePath);
@@ -238,12 +238,12 @@ class WhatsAppViewModel extends ChangeNotifier {
       throw Exception('No se encontró la carpeta de $mediaType');
     }
 
-    final files = await adbService.listFiles(sourcePath);
+    final files = await adbService.listDir(sourcePath) ?? [];
     if (files.isEmpty) {
       throw Exception('No hay archivos en la carpeta de $mediaType');
     }
 
-    final filteredFiles = _filterFilesByYear(files, year, extensions);
+    final filteredFiles = MediaSelector.names(files, DateFilter.year(year), type: type);
     if (filteredFiles.isEmpty) {
       throw Exception('No se encontraron $mediaType del año $year');
     }
@@ -260,7 +260,7 @@ class WhatsAppViewModel extends ChangeNotifier {
     required String sourcePath,
     required int year,
     required int month,
-    required List<String> extensions,
+    required MediaTypeFilter type,
     required String mediaType,
   }) async {
     final dirExists = await adbService.checkDirectoryExists(sourcePath);
@@ -268,12 +268,12 @@ class WhatsAppViewModel extends ChangeNotifier {
       throw Exception('No se encontró la carpeta de $mediaType');
     }
 
-    final files = await adbService.listFiles(sourcePath);
+    final files = await adbService.listDir(sourcePath) ?? [];
     if (files.isEmpty) {
       throw Exception('No hay archivos en la carpeta de $mediaType');
     }
 
-    final filteredFiles = _filterFilesByMonth(files, year, month, extensions);
+    final filteredFiles = MediaSelector.names(files, DateFilter.month(year, month), type: type);
     if (filteredFiles.isEmpty) {
       throw Exception('No se encontraron $mediaType de ${_months[month]} $year');
     }
@@ -285,7 +285,7 @@ class WhatsAppViewModel extends ChangeNotifier {
   Future<void> _copyMediaByDate({
     required String sourcePath,
     required DateTime date,
-    required List<String> extensions,
+    required MediaTypeFilter type,
     required String mediaType,
   }) async {
     final dirExists = await adbService.checkDirectoryExists(sourcePath);
@@ -293,89 +293,18 @@ class WhatsAppViewModel extends ChangeNotifier {
       throw Exception('No se encontró la carpeta de $mediaType');
     }
 
-    final files = await adbService.listFiles(sourcePath);
+    final files = await adbService.listDir(sourcePath) ?? [];
     if (files.isEmpty) {
       throw Exception('No hay archivos en la carpeta de $mediaType');
     }
 
-    final filteredFiles = _filterFilesByDate(files, date, extensions);
+    final filteredFiles = MediaSelector.names(files, DateFilter.day(date.year, date.month, date.day), type: type);
     if (filteredFiles.isEmpty) {
       throw Exception('No se encontraron $mediaType para la fecha especificada');
     }
 
     _addLog('📊 Encontrados ${filteredFiles.length} $mediaType para la fecha');
     await _copyFiles(filteredFiles, sourcePath, mediaType);
-  }
-
-  // ============ FILTROS ============
-
-// Extrae la fecha de un archivo, devuelve null si no reconoce el formato
-  DateTime? _extractDateFromFilename(String filename) {
-    // Formato 1: IMG-20250113-WA0001.jpg o VID-20250110-WA0006.mp4
-    final match1 = RegExp(r'(?:IMG|VID)-(\d{4})(\d{2})(\d{2})-WA').firstMatch(filename);
-    if (match1 != null) {
-      return DateTime(
-        int.parse(match1.group(1)!),
-        int.parse(match1.group(2)!),
-        int.parse(match1.group(3)!),
-      );
-    }
-
-    // Formato 2: IMG_20250113_223922.jpg o VID_20250110_183045.mp4
-    final match2 = RegExp(r'(?:IMG|VID)_(\d{4})(\d{2})(\d{2})_').firstMatch(filename);
-    if (match2 != null) {
-      return DateTime(
-        int.parse(match2.group(1)!),
-        int.parse(match2.group(2)!),
-        int.parse(match2.group(3)!),
-      );
-    }
-
-    return null;
-  }
-
-  List<String> _filterFilesByYear(
-      List<String> files,
-      int year,
-      List<String> extensions,
-      ) {
-    return files.where((file) {
-      if (!_hasValidExtension(file, extensions)) return false;
-      final date = _extractDateFromFilename(file);
-      return date?.year == year;
-    }).toList();
-  }
-
-  List<String> _filterFilesByMonth(
-      List<String> files,
-      int year,
-      int month,
-      List<String> extensions,
-      ) {
-    return files.where((file) {
-      if (!_hasValidExtension(file, extensions)) return false;
-      final date = _extractDateFromFilename(file);
-      return date?.year == year && date?.month == month;
-    }).toList();
-  }
-
-  List<String> _filterFilesByDate(
-      List<String> files,
-      DateTime date,
-      List<String> extensions,
-      ) {
-    return files.where((file) {
-      if (!_hasValidExtension(file, extensions)) return false;
-      final fileDate = _extractDateFromFilename(file);
-      return fileDate?.year == date.year &&
-          fileDate?.month == date.month &&
-          fileDate?.day == date.day;
-    }).toList();
-  }
-
-  bool _hasValidExtension(String filename, List<String> extensions) {
-    final lower = filename.toLowerCase().trim();
-    return extensions.any((ext) => lower.endsWith(ext));
   }
 
   // ============ COPIA DE ARCHIVOS ============
@@ -418,36 +347,9 @@ class WhatsAppViewModel extends ChangeNotifier {
   }
 
   Future<void> _organizeByMonth(String sourceDir) async {
-    final sourceDirectory = Directory(sourceDir);
-
     try {
-      final files = await sourceDirectory
-          .list()
-          .where((e) => e is File)
-          .cast<File>()
-          .toList();
-
-      for (final file in files) {
-        final fileName = path.basename(file.path);
-        final date = _extractDateFromFilename(fileName);
-
-        if (date != null) {
-          final monthNum = date.month.toString().padLeft(2, '0');
-          final monthName = _months[date.month] ?? 'Desconocido';
-          final monthFolder = '$monthNum - $monthName';
-          final yearFolder = date.year.toString();
-
-          final monthDir = Directory(path.join(sourceDir, yearFolder, monthFolder));
-          await monthDir.create(recursive: true);
-
-          final newPath = path.join(monthDir.path, fileName);
-          await file.rename(newPath);
-
-          _addLog('📂 Organizado: $fileName → $yearFolder/$monthFolder');
-        }
-      }
-
-      _addLog('✅ Organización por meses completada');
+      final moved = await MonthOrganizer.organize(sourceDir);
+      _addLog('✅ Organizados $moved archivos por año y mes');
     } catch (e) {
       _addLog('⚠️ Error organizando archivos: $e');
     }

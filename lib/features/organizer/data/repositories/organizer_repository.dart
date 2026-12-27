@@ -1,6 +1,10 @@
 import 'dart:io';
+import 'package:photo_organizer_pc/core/adb/adb_client.dart';
 import 'package:photo_organizer_pc/core/adb/adb_service.dart';
 import 'package:photo_organizer_pc/core/adb/media_extractor.dart';
+import 'package:photo_organizer_pc/core/copy/month_organizer.dart';
+import 'package:photo_organizer_pc/core/media/media_date.dart';
+import 'package:photo_organizer_pc/core/media/media_selector.dart';
 import 'package:photo_organizer_pc/features/organizer/domain/models/file_item.dart';
 import 'package:photo_organizer_pc/features/organizer/domain/models/transfer_progress.dart';
 import 'package:path/path.dart' as path;
@@ -11,20 +15,6 @@ class OrganizerRepository {
 
   // Expresiones regulares reutilizables
   static final _storageDirRegex = RegExp(r'^[A-Z0-9]{4}-[A-Z0-9]{4}$');
-  static final _dateRegex = RegExp(
-      r'(?:[A-Z]+_)?(\d{4})(\d{2})(\d{2})_\d{6}.*');
-  static final _dateOnlyRegex = RegExp(r'(?:[A-Z]+_)?(\d{8})_\d{6}.*');
-
-  // Extensiones de media
-  static const _mediaExtensions = [
-    '.jpg',
-    '.jpeg',
-    '.png',
-    '.mp4',
-    '.mov',
-    '.heic'
-  ];
-
   // Meses en español
   static const _months = {
     1: 'Enero', 2: 'Febrero', 3: 'Marzo', 4: 'Abril',
@@ -163,10 +153,10 @@ class OrganizerRepository {
     final localBackupDir = await _createLocalBackupDir('Fotos_$year');
     print('📁 Local Backup Dir: ${localBackupDir.path}');
 
-    final files = await adbService.listFiles(sdCameraPath);
+    final files = await _entries(sdCameraPath);
     print('📊 Archivos en SD: ${files.length}');
 
-    final mediaFiles = _filterFilesByYear(files, year);
+    final mediaFiles = MediaSelector.names(files, DateFilter.year(year));
     print('📊 Archivos del año $year: ${mediaFiles.length}');
 
     if (mediaFiles.isEmpty) {
@@ -198,8 +188,8 @@ class OrganizerRepository {
 
     print('📁 Local Backup Dir: ${localBackupDir.path}');
 
-    final files = await adbService.listFiles(sdCameraPath);
-    final monthFiles = _filterFilesByMonth(files, year, month);
+    final files = await _entries(sdCameraPath);
+    final monthFiles = MediaSelector.names(files, DateFilter.month(year, month));
 
     if (monthFiles.isEmpty) {
       throw Exception('No se encontraron fotos o vídeos para $year-$monthStr');
@@ -234,10 +224,10 @@ class OrganizerRepository {
     final localBackupDir = await _createLocalBackupDir('Fotos_Internas_$year');
     print('📁 Local Backup Dir: ${localBackupDir.path}');
 
-    final files = await adbService.listFiles(internalCameraPath);
+    final files = await _entries(internalCameraPath);
     print('📊 Archivos en interno: ${files.length}');
 
-    final mediaFiles = _filterFilesByYear(files, year);
+    final mediaFiles = MediaSelector.names(files, DateFilter.year(year));
     print('📊 Archivos del año $year: ${mediaFiles.length}');
 
     if (mediaFiles.isEmpty) {
@@ -270,8 +260,8 @@ class OrganizerRepository {
 
     print('📁 Local Backup Dir: ${localBackupDir.path}');
 
-    final files = await adbService.listFiles(internalCameraPath);
-    final monthFiles = _filterFilesByMonth(files, year, month);
+    final files = await _entries(internalCameraPath);
+    final monthFiles = MediaSelector.names(files, DateFilter.month(year, month));
 
     if (monthFiles.isEmpty) {
       throw Exception(
@@ -333,24 +323,11 @@ class OrganizerRepository {
           'No se encontró la carpeta Camera en almacenamiento interno');
     }
 
-    final files = await adbService.listFiles(internalCameraPath);
-    final dateStr = date.toString().substring(0, 10).replaceAll('-', '');
+    final files = await _entries(internalCameraPath);
+    final filteredFiles = MediaSelector.names(
+        files, DateFilter.day(date.year, date.month, date.day));
 
-    final filteredFiles = <String>[];
-    for (final filename in files) {
-      if (!_isMediaFile(filename)) continue;
-
-      final match = _dateOnlyRegex.firstMatch(filename);
-      if (match == null) continue;
-
-      final fileDate = match.group(1);
-      if (fileDate == dateStr) {
-        filteredFiles.add(filename);
-      }
-    }
-
-    print('📊 Encontrados ${filteredFiles
-        .length} archivos para $dateStr en interno');
+    print('📊 Encontrados ${filteredFiles.length} archivos para ${DateFilter.day(date.year, date.month, date.day)} en interno');
 
     if (filteredFiles.isEmpty) {
       throw Exception(
@@ -380,8 +357,8 @@ class OrganizerRepository {
     }
 
     final localBackupDir = await _createLocalBackupDir('Capturas_$year');
-    final files = await adbService.listFiles(_screenshotsPath);
-    final screenshots = _filterScreenshotsByYear(files, year);
+    final files = await _entries(_screenshotsPath);
+    final screenshots = MediaSelector.names(files, DateFilter.year(year));
 
     if (screenshots.isEmpty) {
       throw Exception('No se encontraron capturas del año $year');
@@ -414,8 +391,8 @@ class OrganizerRepository {
     final localBackupDir = await _createLocalBackupDir(
         'Capturas_$year-$monthStr-$monthName');
 
-    final files = await adbService.listFiles(_screenshotsPath);
-    final screenshots = _filterScreenshotsByMonth(files, year, month);
+    final files = await _entries(_screenshotsPath);
+    final screenshots = MediaSelector.names(files, DateFilter.month(year, month));
 
     if (screenshots.isEmpty) {
       throw Exception('No se encontraron capturas de $monthName $year');
@@ -444,8 +421,8 @@ class OrganizerRepository {
         2, '0')}-${date.day.toString().padLeft(2, '0')}';
     final localBackupDir = await _createLocalBackupDir('Capturas_$dateStr');
 
-    final files = await adbService.listFiles(_screenshotsPath);
-    final screenshots = await _filterScreenshotsByDate(files, date);
+    final files = await _entries(_screenshotsPath);
+    final screenshots = MediaSelector.names(files, DateFilter.day(date.year, date.month, date.day));
 
     if (screenshots.isEmpty) {
       throw Exception('No se encontraron capturas para $dateStr');
@@ -459,42 +436,6 @@ class OrganizerRepository {
     );
   }
 
-// ============ FILTROS ESPECÍFICOS PARA SCREENSHOTS ============
-  List<String> _filterScreenshotsByYear(List<String> files, int year) {
-    final yearStr = year.toString();
-    return files.where((file) {
-      if (!_isMediaFile(file)) return false;
-      final match = RegExp(r'Screenshot_(\d{4})-(\d{2})-(\d{2})').firstMatch(
-          file);
-      return match != null && match.group(1) == yearStr;
-    }).toList();
-  }
-
-  List<String> _filterScreenshotsByMonth(List<String> files, int year,
-      int month) {
-    final yearStr = year.toString();
-    final monthStr = month.toString().padLeft(2, '0');
-
-    return files.where((file) {
-      if (!_isMediaFile(file)) return false;
-      final match = RegExp(r'Screenshot_(\d{4})-(\d{2})-(\d{2})').firstMatch(
-          file);
-      return match != null && match.group(1) == yearStr &&
-          match.group(2) == monthStr;
-    }).toList();
-  }
-
-  Future<List<String>> _filterScreenshotsByDate(List<String> files,
-      DateTime date) async {
-    final dateStr = '${date.year}-${date.month.toString().padLeft(
-        2, '0')}-${date.day.toString().padLeft(2, '0')}';
-
-    return files.where((file) {
-      if (!_isMediaFile(file)) return false;
-      return file.startsWith('Screenshot_$dateStr');
-    }).toList();
-  }
-
 // ============ BUSCAR ARCHIVOS POR FECHA EN INTERNO ============
   Future<List<String>> findFilesByDateInternal(DateTime date) async {
     final internalCameraPath = '/storage/emulated/0/DCIM/Camera';
@@ -503,18 +444,9 @@ class OrganizerRepository {
       return [];
     }
 
-    final files = await adbService.listFiles(internalCameraPath);
-    final dateStr = date.toString().substring(0, 10).replaceAll('-', '');
-
-    return files.where((filename) {
-      if (!_isMediaFile(filename)) return false;
-
-      final match = _dateOnlyRegex.firstMatch(filename);
-      if (match == null) return false;
-
-      final fileDate = match.group(1);
-      return fileDate == dateStr;
-    }).toList();
+    final files = await _entries(internalCameraPath);
+    return MediaSelector.names(
+        files, DateFilter.day(date.year, date.month, date.day));
   }
 
   // ============ BÚSQUEDA POR FECHA ============
@@ -534,15 +466,9 @@ class OrganizerRepository {
 
   Future<List<String>> findFilesByDate(DateTime date) async {
     final sdCameraPath = await _getSdCameraPathOrThrow();
-    final files = await adbService.listFiles(sdCameraPath);
-    final dateStr = date.toString().substring(0, 10).replaceAll('-', '');
-
-    return files.where((filename) {
-      final match = _dateOnlyRegex.firstMatch(filename);
-      if (match == null) return false;
-      final fileDate = match.group(1);
-      return fileDate == dateStr;
-    }).toList();
+    final files = await _entries(sdCameraPath);
+    return MediaSelector.names(
+        files, DateFilter.day(date.year, date.month, date.day));
   }
 
   // ============ MÉTODOS PRIVADOS REUTILIZABLES ============
@@ -605,31 +531,8 @@ class OrganizerRepository {
     }
   }
 
-  List<String> _filterFilesByYear(List<String> files, int year) {
-    final yearStr = year.toString();
-    return files.where((file) {
-      if (!_isMediaFile(file)) return false;
-      final match = _dateRegex.firstMatch(file);
-      return match != null && match.group(1) == yearStr;
-    }).toList();
-  }
-
-  List<String> _filterFilesByMonth(List<String> files, int year, int month) {
-    final yearStr = year.toString();
-    final monthStr = month.toString().padLeft(2, '0');
-
-    return files.where((file) {
-      if (!_isMediaFile(file)) return false;
-      final match = _dateRegex.firstMatch(file);
-      if (match == null) return false;
-      return match.group(1) == yearStr && match.group(2) == monthStr;
-    }).toList();
-  }
-
-  bool _isMediaFile(String filename) {
-    final ext = path.extension(filename).toLowerCase();
-    return _mediaExtensions.contains(ext);
-  }
+  Future<List<RemoteEntry>> _entries(String dir) async =>
+      await adbService.listDir(dir) ?? [];
 
   Future<void> _copyFilesWithProgress({
     required List<String> files,
@@ -723,68 +626,16 @@ class OrganizerRepository {
 
   Future<void> _organizeByMonth(String sourceDir,
       {Function(TransferProgress)? onProgress}) async {
-    final sourceDirectory = Directory(sourceDir);
-
     try {
-      final files = await sourceDirectory
-          .list()
-          .where((e) => e is File)
-          .cast<File>()
-          .toList();
-
-      for (int i = 0; i < files.length; i++) {
-        final file = files[i];
-        final fileName = path.basename(file.path);
-
-        // Intentar con formato de cámara primero (YYYYMMDD_HHMMSS)
-        var dateMatch = _dateRegex.firstMatch(fileName);
-        String? year;
-        String? monthNum;
-
-        if (dateMatch != null) {
-          year = dateMatch.group(1);
-          monthNum = dateMatch.group(2);
-        } else {
-          // Intentar con formato de screenshot (Screenshot_YYYY-MM-DD-...)
-          final screenshotMatch = RegExp(r'Screenshot_(\d{4})-(\d{2})-(\d{2})')
-              .firstMatch(fileName);
-          if (screenshotMatch != null) {
-            year = screenshotMatch.group(1);
-            monthNum = screenshotMatch.group(2);
-          }
-        }
-
-        if (year != null && monthNum != null) {
-          final monthName = _months[int.parse(monthNum)] ?? 'Desconocido';
-          final monthFolder = '${monthNum.padLeft(2, '0')} - $monthName';
-          final monthDir = Directory(path.join(sourceDir, year, monthFolder));
-          await monthDir.create(recursive: true);
-
-          final newPath = path.join(monthDir.path, fileName);
-          await file.rename(newPath);
-
-          if (onProgress != null) {
-            onProgress(TransferProgress(
-              current: i + 1,
-              total: files.length,
-              currentFile: 'Organizando: $fileName',
-              type: TransferType.organizing,
-              destinationPath: path.join(sourceDir, year, monthFolder),
-            ));
-          }
-        } else {
-          if (onProgress != null) {
-            onProgress(TransferProgress(
-              current: i + 1,
-              total: files.length,
-              currentFile: 'Saltando (sin fecha): $fileName',
-              type: TransferType.organizing,
-            ));
-          }
-        }
-      }
+      final moved = await MonthOrganizer.organize(sourceDir);
+      onProgress?.call(TransferProgress(
+        current: moved,
+        total: moved,
+        currentFile: 'Organizados $moved archivos por año y mes',
+        type: TransferType.organizing,
+        destinationPath: sourceDir,
+      ));
     } catch (e) {
-      print('🔴 Error organizando archivos por mes: $e');
       throw Exception('Error al organizar archivos: $e');
     }
   }

@@ -114,4 +114,25 @@ void main() {
     expect(o.kind, CopyKind.copied);
     expect(File(p.join(dest.path, '2026', '02 - Febrero', 'VID_1.mp4')).existsSync(), isTrue);
   });
+
+  test('foto.jpg distinta + foto (2).jpg idéntica: repetir salta, no crea (3)', () async {
+    adb.addFile(_dir, 'foto.jpg', List.filled(500, 3), modified: _when);
+    Future<CopyOutcome> go() => copier.copyFile(
+        remotePath: '$_dir/foto.jpg',
+        remoteSize: 500,
+        remoteModified: _when,
+        destDir: dest.path,
+        name: 'foto.jpg');
+    // En el PC: "foto.jpg" es OTRA foto y "foto (2).jpg" es la del móvil.
+    File(p.join(dest.path, 'foto.jpg')).writeAsBytesSync([1, 2, 3]);
+    final igual = File(p.join(dest.path, 'foto (2).jpg'))
+      ..writeAsBytesSync(List.filled(500, 3));
+    igual.setLastModifiedSync(_when);
+
+    final o = await go();
+    expect(o.kind, CopyKind.skipped);
+    expect(o.path, igual.path);
+    expect(names(), ['foto (2).jpg', 'foto.jpg']);
+    expect(adb.pulled, isEmpty, reason: 'ni siquiera la descarga');
+  });
 }

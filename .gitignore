@@ -1,24 +1,24 @@
 # .gitignore para Photo Organizer PC
 
 # ============ CARPETAS DE FOTOS/MEDIA (NO SUBIR) ============
-# Carpetas generadas por el organizador
-Fotos de la Tarjeta SD/
-Fotos del Mes - */
-LocalBackup/
-Fotos_*/
-Capturas_*/
-WhatsApp_Imagenes_*/
-WhatsApp_Videos_*/
+# Solo en la raíz del repositorio (la barra inicial evita que casen con
+# carpetas de código como lib/features/whatsapp/; en Windows git no
+# distingue mayúsculas de minúsculas).
+/Fotos de la Tarjeta SD/
+/Fotos del Mes - */
+/LocalBackup/
+/Fotos_*/
+/Capturas_*/
+/WhatsApp_Imagenes_*/
+/WhatsApp_Videos_*/
 
-# Carpetas específicas por fecha (YYYY-MM-DD)
-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
+# Carpetas por fecha (YYYY-MM-DD) y por mes (YYYY-MM_*)
+/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
+/[0-9][0-9][0-9][0-9]-[0-9][0-9]_*/
 
-# Carpetas por mes (YYYY-MM)
-[0-9][0-9][0-9][0-9]-[0-9][0-9]_*/
-
-# Carpetas de WhatsApp
-WhatsApp Media/
-WhatsApp/
+# Carpetas de WhatsApp generadas en la raíz
+/WhatsApp Media/
+/WhatsApp/
 
 # ============ MISCELÁNEO ============
 *.class
@@ -96,8 +96,8 @@ test/coverage_helper_test.dart
 
 # Archivos de depuración
 flutter_*.png
-screenshots/
-performance/
+/screenshots/
+/performance/
 
 # ============ SYMBOLICATION ============
 app.*.symbols
@@ -111,7 +111,7 @@ app.*.map.json
 /android/app/release
 
 # ============ LOGS ============
-logs/
+/logs/
 
 # ============ ARCHIVOS DE EDITOR/IDE ============
 .project

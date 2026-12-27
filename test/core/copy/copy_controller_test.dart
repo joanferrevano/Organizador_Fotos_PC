@@ -166,6 +166,6 @@ void main() {
     final plan = await c.scan(camera);
     expect(plan!.leftOut.summary, contains('1 de la papelera'));
     expect(plan.files.length, 6);
-    expect(CopyController.formatBytes(plan.totalBytes), '1.1 KB');
+    expect(CopyController.formatBytes(plan.totalBytes), '1,1 KB');
   });
 }

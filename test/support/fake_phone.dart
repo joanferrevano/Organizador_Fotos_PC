@@ -2,7 +2,7 @@ import 'package:photo_organizer_pc/core/adb/adb_client.dart';
 
 import 'fake_adb.dart';
 
-/// Un móvil simulado con las carpetas típicas de Joan.
+/// Un móvil simulado con las carpetas habituales de un Android.
 class FakePhone {
   static const internal = '/storage/emulated/0';
   static const sd = '/storage/ABCD-1234';
@@ -62,6 +62,64 @@ class FakePhone {
     p.file('$sd/Pictures/Album', 'a.png', 22, modified: aug);
     // No deben aparecer como "otras carpetas":
     p.file('$internal/Android/media/com.otra.app/files', 'x.jpg', 9);
+    return p;
+  }
+
+  /// Entrada con tamaño declarado pero sin contenido (solo para MIRAR, no copiar).
+  void big(String dir, String name, int size, {DateTime? modified}) {
+    mkdir(dir);
+    adb.dirs[dir]!.add(RemoteEntry(
+        name: name,
+        isDirectory: false,
+        size: size,
+        modified: modified ?? DateTime(2026, 2, 21, 2, 46)));
+  }
+
+  /// Un móvil «de escaparate» con datos inventados y tamaños realistas.
+  static FakePhone showcase() {
+    final adb = FakeAdb()
+      ..volumes = ['ABCD-1234']
+      ..device = const DeviceInfo(DeviceStatus.ready, serial: 'DEMO', model: 'Teléfono de ejemplo');
+    final p = FakePhone(adb);
+    const mb = 1024 * 1024;
+    for (var i = 0; i < 380; i++) {
+      final d = 1 + i % 28;
+      final dd = d.toString().padLeft(2, '0');
+      p.big('${FakePhone.sd}/DCIM/Camera', 'IMG_202603${dd}_1${(i % 10)}${(i ~/ 10 % 6)}000_$i.jpg', 4 * mb + i * 20000);
+    }
+    for (var i = 0; i < 39; i++) {
+      p.big('${FakePhone.sd}/DCIM/Camera', 'VID_20260312_10${i.toString().padLeft(2, '0')}00.mp4', 120 * mb + i * mb);
+    }
+    for (var i = 0; i < 6; i++) {
+      p.big('${FakePhone.internal}/DCIM/Camera', 'lv_0_202603${(10 + i)}120000.mp4', 60 * mb);
+    }
+    for (var i = 0; i < 48; i++) {
+      p.big('${FakePhone.internal}/DCIM/Screenshots', 'Screenshot_2026-03-${(1 + i % 28).toString().padLeft(2, '0')}-10-00-00-000_app$i.jpg', 300000);
+    }
+    for (var i = 0; i < 420; i++) {
+      p.big('${FakePhone.wa}/WhatsApp Images', 'IMG-202603${(1 + i % 28).toString().padLeft(2, '0')}-WA${i.toString().padLeft(4, '0')}.jpg', 180000 + i * 100);
+    }
+    for (var i = 0; i < 30; i++) {
+      p.big('${FakePhone.wa}/WhatsApp Video', 'VID-20260315-WA${i.toString().padLeft(4, '0')}.mp4', 9 * mb);
+    }
+    for (var i = 0; i < 120; i++) {
+      p.big('${FakePhone.wa}/WhatsApp Images/Sent', 'IMG-20260320-WA${i.toString().padLeft(4, '0')}.jpg', 150000);
+    }
+    for (var i = 0; i < 90; i++) {
+      p.big('${FakePhone.wa}/WhatsApp Stickers', 'STK-20260101-WA$i.webp', 40000);
+    }
+    for (var i = 0; i < 23; i++) {
+      p.big('${FakePhone.internal}/DCIM/Camera', '.trashed-1799529959-IMG_20260301_00$i.jpg', 3 * mb);
+    }
+    for (var i = 0; i < 50; i++) {
+      p.big('${FakePhone.sd}/DCIM/Concierto de ejemplo', 'IMG_$i.JPG', 13 * mb, modified: DateTime(2026, 3, 28, 17, 49));
+    }
+    for (var i = 0; i < 25; i++) {
+      p.big('${FakePhone.internal}/Pictures', 'foto_$i.jpg', 800000, modified: DateTime(2026, 2, 3));
+    }
+    for (var i = 0; i < 35; i++) {
+      p.big('${FakePhone.internal}/Download', 'descarga_$i.jpg', 5 * mb, modified: DateTime(2026, 1, 9));
+    }
     return p;
   }
 }

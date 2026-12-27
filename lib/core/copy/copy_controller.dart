@@ -6,6 +6,7 @@ import '../settings/folder_picker.dart';
 import '../settings/settings_store.dart';
 import 'copy_models.dart';
 import 'copy_service.dart';
+import 'format.dart' as fmt;
 import 'free_space.dart';
 
 /// Estado y flujo completo de una copia: móvil → escanear → destino → espacio
@@ -227,14 +228,5 @@ class CopyController extends ChangeNotifier {
     notifyListeners();
   }
 
-  static String formatBytes(int bytes) {
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    var v = bytes.toDouble();
-    var i = 0;
-    while (v >= 1024 && i < units.length - 1) {
-      v /= 1024;
-      i++;
-    }
-    return '${v.toStringAsFixed(i == 0 ? 0 : 1)} ${units[i]}';
-  }
+  static String formatBytes(int bytes) => fmt.formatBytes(bytes);
 }

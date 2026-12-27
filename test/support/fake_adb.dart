@@ -28,8 +28,16 @@ class FakeAdb implements AdbClient {
   @override
   Future<List<String>> storageVolumes() async => volumes;
 
+  /// Si no es null, listDir espera a que termine (para ver el estado «analizando»).
+  Future<void>? listGate;
+  int listCalls = 0;
+
   @override
-  Future<List<RemoteEntry>?> listDir(String path) async => dirs[path];
+  Future<List<RemoteEntry>?> listDir(String path) async {
+    listCalls++;
+    if (listGate != null) await listGate;
+    return dirs[path];
+  }
 
   @override
   Future<({int size, DateTime modified})?> remoteStat(String path) async {

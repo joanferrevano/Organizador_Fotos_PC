@@ -32,16 +32,16 @@ void main() {
   const mediaDir = "-rw-rw---- 1 u0 media_rw 10 2026-01-03 11:01 IMG-20260103-WA0004.jpg\n";
 
   test('las rutas con espacios viajan como un solo argumento entre comillas', () async {
-    final r = _Runner({"ls -l '$_waImages'": mediaDir});
+    final r = _Runner({"ls -lA '$_waImages'": mediaDir});
     final files = await _service(r).listFiles(_waImages);
     expect(files, ['IMG-20260103-WA0004.jpg']);
     final shell = r.calls.single;
-    expect(shell, ['shell', "ls -l '$_waImages'"]); // un único argumento
+    expect(shell, ['shell', "ls -lA '$_waImages'"]); // un único argumento
   });
 
   test('checkDirectoryExists funciona con WhatsApp Images y WhatsApp Video', () async {
     final r = _Runner({
-      "ls -l '$_wa'":
+      "ls -lA '$_wa'":
           'drwxrws--- 2 u0 media_rw 3452 2026-01-01 10:00 WhatsApp Images\n'
           'drwxrws--- 2 u0 media_rw 3452 2026-01-01 10:00 WhatsApp Video\n'
           '-rw-rw---- 1 u0 media_rw 5 2026-01-01 10:00 WhatsApp Audio\n',
@@ -58,12 +58,12 @@ void main() {
 
   test('detecta la SD por /storage sin ningún ID escrito', () async {
     final r = _Runner({
-      "ls -l '/storage'":
+      "ls -lA '/storage'":
           'drwxrwx--- 18 root media_rw 131072 2026-12-24 19:26 ABCD-1234\n'
           'dr-xr-x--- 6 media_rw media_rw 3452 2025-04-09 12:53 emulated\n'
           'lrwxrwxrwx 1 root root 7 2026-12-23 07:27 sdcard0 -> /sdcard\n'
           'drwxr-xr-x 2 root root 60 2026-12-23 07:29 self\n',
-      "ls -l '/storage/ABCD-1234/DCIM'":
+      "ls -lA '/storage/ABCD-1234/DCIM'":
           'drwxrwx--- 2 root media_rw 4096 2026-01-01 10:00 Camera\n',
     });
     final s = _service(r);
@@ -83,13 +83,13 @@ void main() {
   });
 
   test('con un móvil listo, los comandos siguientes llevan -s <serie>', () async {
-    final r = _Runner({"ls -l '/x'": mediaDir},
+    final r = _Runner({"ls -lA '/x'": mediaDir},
         devices: 'List of devices attached\nSER1\tdevice model:Foo\n');
     final s = _service(r);
     final info = await s.deviceInfo();
     expect(info.model, 'Foo');
     await s.listDir('/x');
-    expect(r.calls.last, ['-s', 'SER1', 'shell', "ls -l '/x'"]);
+    expect(r.calls.last, ['-s', 'SER1', 'shell', "ls -lA '/x'"]);
   });
 
   test('si ls falla, la carpeta se considera inexistente (null), no vacía', () async {

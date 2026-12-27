@@ -142,7 +142,7 @@ class ADBService implements AdbClient {
   @override
   Future<List<RemoteEntry>?> listDir(String path) async {
     try {
-      final r = await _shell('ls -l ${shellQuote(path)}');
+      final r = await _shell('ls -lA ${shellQuote(path)}');
       if (r.exitCode != 0) return null;
       return parseLsLong(r.stdout.toString());
     } catch (_) {

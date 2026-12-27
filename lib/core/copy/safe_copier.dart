@@ -162,6 +162,24 @@ class SafeCopier {
     }
   }
 
+  /// Ruta del archivo ya copiado en [destDir] que es idéntico al del móvil
+  /// (`nombre`, `nombre (2)`…), o `null` si no hay ninguno. No copia nada.
+  Future<String?> findIdentical({
+    required String destDir,
+    required String name,
+    required int remoteSize,
+    required DateTime? remoteModified,
+  }) async {
+    for (var n = 1; n <= 9999; n++) {
+      final candidate = File(p.join(destDir, _numbered(name, n)));
+      if (!await candidate.exists()) return null;
+      if (await _isIdentical(candidate, remoteSize, remoteModified)) {
+        return candidate.path;
+      }
+    }
+    return null;
+  }
+
   Future<bool> _isIdentical(
       File local, int remoteSize, DateTime? remoteModified) async {
     try {

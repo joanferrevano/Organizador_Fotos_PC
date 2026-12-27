@@ -40,7 +40,7 @@ class _WhatsAppPageContentState extends State<_WhatsAppPageContent> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       viewModel = context.read<WhatsAppViewModel>();
       viewModel.addListener(_onViewModelChanged);
-      viewModel.checkConnection(); // Verificar conexión automáticamente
+      viewModel.init().then((_) => viewModel.checkConnection());
     });
   }
 

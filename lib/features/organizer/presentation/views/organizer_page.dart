@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:photo_organizer_pc/core/adb/adb_service.dart';
-import 'package:photo_organizer_pc/core/adb/media_extractor.dart';
 import 'package:photo_organizer_pc/features/organizer/data/repositories/organizer_repository.dart';
 import 'package:photo_organizer_pc/features/organizer/presentation/view_models/organizer_view_model.dart';
 import 'package:photo_organizer_pc/features/organizer/presentation/widgets/directory_tree.dart';
@@ -16,11 +15,9 @@ class OrganizerPage extends StatelessWidget {
     return MultiProvider(
       providers: [
         Provider(create: (_) => ADBService()),
-        Provider(create: (_) => MediaExtractorService()),
         Provider(
           create: (context) => OrganizerRepository(
             adbService: context.read<ADBService>(),
-            extractorService: context.read<MediaExtractorService>(),
           ),
         ),
         ChangeNotifierProvider(
@@ -55,6 +52,7 @@ class _OrganizerPageContentState extends State<_OrganizerPageContent> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       viewModel = context.read<OrganizerViewModel>();
       viewModel.addListener(_onViewModelChanged);
+      viewModel.init().then((_) => viewModel.checkConnection());
     });
   }
 

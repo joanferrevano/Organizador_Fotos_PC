@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/cupertino.dart';
 import 'package:path/path.dart' as path;
 
 class ADBService {
@@ -107,12 +108,16 @@ class ADBService {
     try {
       final adb = await _resolveAdb();
       await _ensureAdbServer(adb);
-      final result = await Process.run(adb, ['shell', 'ls', directoryPath]);
 
+      final result = await Process.run(
+        adb,
+        ['shell', 'ls', '"$directoryPath"'],
+      );
+
+      final output = result.stdout.toString();
       if (result.exitCode != 0) return [];
 
-      return result.stdout
-          .toString()
+      return output
           .split('\n')
           .map((e) => e.trim())
           .where((e) => e.isNotEmpty)
@@ -129,11 +134,22 @@ class ADBService {
     try {
       final adb = await _resolveAdb();
       await _ensureAdbServer(adb);
-      final result = await Process.run(
-        adb,
-        ['shell', 'test', '-d', directoryPath, '&&', 'echo', 'exists'],
-      );
-      return result.stdout.toString().contains('exists');
+
+      // Separar el directorio padre y el nombre de la carpeta a buscar
+      final parent = directoryPath.substring(0, directoryPath.lastIndexOf('/'));
+      final folderName = directoryPath.substring(directoryPath.lastIndexOf('/') + 1);
+
+      final result = await Process.run(adb, ['shell', 'ls', parent]);
+      if (result.exitCode != 0) return false;
+
+      final entries = result.stdout
+          .toString()
+          .split('\n')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+
+      return entries.contains(folderName);
     } catch (_) {
       return false;
     }
@@ -213,8 +229,10 @@ class ADBService {
     ];
 
     final List<String> existingPaths = [];
-    for (final path in waPaths) {
-      if (await checkDirectoryExists(path)) existingPaths.add(path);
+    for (final p in waPaths) {
+      final exists = await checkDirectoryExists(p);
+      print('🔍 [$p] existe: $exists'); // Verás esto en la consola de debug
+      if (exists) existingPaths.add(p);
     }
     return existingPaths;
   }

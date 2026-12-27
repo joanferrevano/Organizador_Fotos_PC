@@ -162,3 +162,5 @@ MIT - ¡Usa, modifica, comparte libremente!
 ✨ **¡Organiza y monitoriza tus recuerdos en segundos!**
 
 ---
+
+lv_0_20260224111113 tiene que saber guardar estos videos tambien

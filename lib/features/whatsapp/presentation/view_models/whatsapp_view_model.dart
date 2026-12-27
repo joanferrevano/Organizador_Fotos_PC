@@ -26,7 +26,7 @@ class WhatsAppViewModel extends ChangeNotifier {
 
   // Extensiones permitidas
   static const List<String> _imageExtensions = ['.jpg', '.jpeg', '.png', '.heic'];
-  static const List<String> _videoExtensions = ['.mp4', '.mov', '.3gp', '.avi'];
+  static const List<String> _videoExtensions = ['.mp4', '.mov', '.3gp', '.avi', '.hevc', '.mkv'];
 
   // Meses en español
   static const Map<int, String> _months = {
@@ -250,6 +250,10 @@ class WhatsAppViewModel extends ChangeNotifier {
 
     _addLog('📊 Encontrados ${filteredFiles.length} $mediaType del año $year');
     await _copyFiles(filteredFiles, sourcePath, mediaType);
+
+    if (destinationFolder != null) {
+      await _organizeByMonth(destinationFolder!);
+    }
   }
 
   Future<void> _copyMediaByMonth({
@@ -304,21 +308,41 @@ class WhatsAppViewModel extends ChangeNotifier {
   }
 
   // ============ FILTROS ============
+
+// Extrae la fecha de un archivo, devuelve null si no reconoce el formato
+  DateTime? _extractDateFromFilename(String filename) {
+    // Formato 1: IMG-20250113-WA0001.jpg o VID-20250110-WA0006.mp4
+    final match1 = RegExp(r'(?:IMG|VID)-(\d{4})(\d{2})(\d{2})-WA').firstMatch(filename);
+    if (match1 != null) {
+      return DateTime(
+        int.parse(match1.group(1)!),
+        int.parse(match1.group(2)!),
+        int.parse(match1.group(3)!),
+      );
+    }
+
+    // Formato 2: IMG_20250113_223922.jpg o VID_20250110_183045.mp4
+    final match2 = RegExp(r'(?:IMG|VID)_(\d{4})(\d{2})(\d{2})_').firstMatch(filename);
+    if (match2 != null) {
+      return DateTime(
+        int.parse(match2.group(1)!),
+        int.parse(match2.group(2)!),
+        int.parse(match2.group(3)!),
+      );
+    }
+
+    return null;
+  }
+
   List<String> _filterFilesByYear(
       List<String> files,
       int year,
       List<String> extensions,
       ) {
-    final yearStr = year.toString();
     return files.where((file) {
       if (!_hasValidExtension(file, extensions)) return false;
-
-      // Patrón para WhatsApp: IMG-20250210-WA0001.jpg o VID-20250210-WA0002.mp4
-      final match = RegExp(r'(?:IMG|VID)-(\d{4})(\d{2})(\d{2})').firstMatch(file);
-      if (match == null) return false;
-
-      final fileYear = match.group(1);
-      return fileYear == yearStr;
+      final date = _extractDateFromFilename(file);
+      return date?.year == year;
     }).toList();
   }
 
@@ -328,18 +352,10 @@ class WhatsAppViewModel extends ChangeNotifier {
       int month,
       List<String> extensions,
       ) {
-    final yearStr = year.toString();
-    final monthStr = month.toString().padLeft(2, '0');
-
     return files.where((file) {
       if (!_hasValidExtension(file, extensions)) return false;
-
-      final match = RegExp(r'(?:IMG|VID)-(\d{4})(\d{2})(\d{2})').firstMatch(file);
-      if (match == null) return false;
-
-      final fileYear = match.group(1);
-      final fileMonth = match.group(2);
-      return fileYear == yearStr && fileMonth == monthStr;
+      final date = _extractDateFromFilename(file);
+      return date?.year == year && date?.month == month;
     }).toList();
   }
 
@@ -348,17 +364,18 @@ class WhatsAppViewModel extends ChangeNotifier {
       DateTime date,
       List<String> extensions,
       ) {
-    final dateStr = '${date.year}${date.month.toString().padLeft(2, '0')}${date.day.toString().padLeft(2, '0')}';
-
     return files.where((file) {
       if (!_hasValidExtension(file, extensions)) return false;
-      return file.contains('-$dateStr-');
+      final fileDate = _extractDateFromFilename(file);
+      return fileDate?.year == date.year &&
+          fileDate?.month == date.month &&
+          fileDate?.day == date.day;
     }).toList();
   }
 
   bool _hasValidExtension(String filename, List<String> extensions) {
-    final ext = path.extension(filename).toLowerCase();
-    return extensions.contains(ext);
+    final lower = filename.toLowerCase().trim();
+    return extensions.any((ext) => lower.endsWith(ext));
   }
 
   // ============ COPIA DE ARCHIVOS ============
@@ -400,12 +417,47 @@ class WhatsAppViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _organizeByMonth(String sourceDir) async {
+    final sourceDirectory = Directory(sourceDir);
+
+    try {
+      final files = await sourceDirectory
+          .list()
+          .where((e) => e is File)
+          .cast<File>()
+          .toList();
+
+      for (final file in files) {
+        final fileName = path.basename(file.path);
+        final date = _extractDateFromFilename(fileName);
+
+        if (date != null) {
+          final monthNum = date.month.toString().padLeft(2, '0');
+          final monthName = _months[date.month] ?? 'Desconocido';
+          final monthFolder = '$monthNum - $monthName';
+          final yearFolder = date.year.toString();
+
+          final monthDir = Directory(path.join(sourceDir, yearFolder, monthFolder));
+          await monthDir.create(recursive: true);
+
+          final newPath = path.join(monthDir.path, fileName);
+          await file.rename(newPath);
+
+          _addLog('📂 Organizado: $fileName → $yearFolder/$monthFolder');
+        }
+      }
+
+      _addLog('✅ Organización por meses completada');
+    } catch (e) {
+      _addLog('⚠️ Error organizando archivos: $e');
+    }
+  }
+
   // ============ UTILIDADES ============
   Future<String> _createLocalBackupDir(String folderName) async {
     try {
       final currentDir = Directory.current;
-      final projectRoot = Directory(path.join(currentDir.path, '..', '..'));
-      final targetDir = Directory(path.join(projectRoot.absolute.path, folderName));
+      final targetDir = Directory(path.join(currentDir.path, folderName));
       await targetDir.create(recursive: true);
       return targetDir.path;
     } catch (e) {

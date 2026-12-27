@@ -120,6 +120,14 @@ void main() {
       expect(h.vm.selected, isNot(contains(MediaSourceKind.screenshots)));
       expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Actualizar')).onPressed,
           isNull);
+      expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Ver la pantalla del móvil')).onPressed,
+          isNull);
+      // Se ve desactivado: color apagado, distinto del activo.
+      final ctx = tester.element(find.text('Actualizar'));
+      final disabled = Theme.of(ctx).textButtonTheme.style!.foregroundColor!
+          .resolve({WidgetState.disabled});
+      final enabled = Theme.of(ctx).textButtonTheme.style!.foregroundColor!.resolve({});
+      expect(disabled, isNot(enabled));
 
       pause.release();
       await settle(tester, vm: h.vm, until: () => h.vm.report != null);
@@ -275,6 +283,11 @@ void main() {
       adb.onPullStart = null;
       await act(tester, h.vm, () => h.vm.refreshDevice());
       expect(find.text('Seguir copiando'), findsOneWidget);
+      expect(find.text('Móvil conectado de nuevo'), findsOneWidget);
+      expect(find.text('Se ha desconectado el móvil'), findsNothing);
+      expect(find.textContaining('Quedan 4 archivos por copiar'), findsOneWidget);
+      expect(find.textContaining('Vuelve a conectar'), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Seguir copiando'), findsOneWidget);
       final before = adb.pulled.length;
       await tapText(tester, 'Seguir copiando');
       await settle(tester, vm: h.vm, until: () => h.vm.report?.isComplete == true);
@@ -298,7 +311,10 @@ void main() {
       expect(find.text('El disco de destino está lleno'), findsOneWidget);
       expect(find.textContaining('Libera espacio o elige otra carpeta'), findsOneWidget);
       expect(find.textContaining('Quedan 4 archivos por copiar'), findsOneWidget);
-      expect(find.text('Cambiar carpeta'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Cambiar carpeta'), findsOneWidget,
+          reason: 'lo principal es cambiar de carpeta');
+      expect(find.widgetWithText(OutlinedButton, 'Seguir copiando'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Seguir copiando'), findsNothing);
       expect(find.text('Fallidos: 0'), findsOneWidget, reason: 'no se cuenta como fallo de un archivo');
       expect(partFiles(), isEmpty);
     });
@@ -403,6 +419,9 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('Hay una copia en marcha'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Seguir copiando'), findsOneWidget,
+          reason: 'el botón destacado es seguir copiando');
+      expect(find.widgetWithText(OutlinedButton, 'Cerrar y parar la copia'), findsOneWidget);
       await tester.tap(find.text('Seguir copiando'));
       await tester.pumpAndSettle();
       expect(r1, 'cancel');

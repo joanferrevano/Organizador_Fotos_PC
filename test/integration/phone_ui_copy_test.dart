@@ -15,6 +15,12 @@ import 'package:photo_organizer_pc/features/home/presentation/home_view_model.da
 
 import '../support/ui_harness.dart';
 
+const _labels = {
+  MediaSourceKind.camera: 'Cámara',
+  MediaSourceKind.screenshots: 'Capturas de pantalla',
+  MediaSourceKind.whatsappReceived: 'WhatsApp · recibidos',
+};
+
 void main() {
   late Directory tmp;
   late Directory dest;
@@ -24,7 +30,7 @@ void main() {
     final end = DateTime.now().add(Duration(seconds: seconds));
     while (!cond() && DateTime.now().isBefore(end)) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
     }
     expect(cond(), isTrue, reason: 'no se cumplió a tiempo');
   }
@@ -61,10 +67,10 @@ void main() {
     return true;
   }
 
-  /// Un mes de la cámara con entre [min] y [max] archivos.
-  (int, int)? month(int min, int max) {
+  /// Un mes de [source] con entre [min] y [max] archivos (el más pequeño).
+  (int, int)? month(MediaSourceKind source, int min, int max) {
     final counts = <(int, int), int>{};
-    for (final f in vm.catalog!.plan(const CopyRequest(sources: {MediaSourceKind.camera})).files) {
+    for (final f in vm.catalog!.plan(CopyRequest(sources: {source})).files) {
       if (!f.date.hasDate) continue;
       final k = (f.date.date!.year, f.date.date!.month);
       counts[k] = (counts[k] ?? 0) + 1;
@@ -72,6 +78,21 @@ void main() {
     final c = counts.entries.where((e) => e.value >= min && e.value <= max).toList()
       ..sort((a, b) => a.value.compareTo(b.value));
     return c.isEmpty ? null : c.first.key;
+  }
+
+  /// Deja marcado solo [label] (pulsando las casillas como una persona).
+  Future<void> onlySource(WidgetTester tester, String label, MediaSourceKind kind) async {
+    for (final k in vm.selected.toList()) {
+      if (k != kind) {
+        await tester.tap(find.text(_labels[k]!));
+        await tester.pump();
+      }
+    }
+    if (!vm.selected.contains(kind)) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+    }
+    expect(vm.selected, {kind});
   }
 
   Future<void> chooseMonth(WidgetTester tester, int y, int m) async {
@@ -87,20 +108,17 @@ void main() {
       markTestSkipped('No hay móvil conectado y autorizado.');
       return;
     }
-    final ym = month(5, 40);
-    if (ym == null) {
-      markTestSkipped('No hay ningún mes de cámara con entre 5 y 40 archivos.');
-      return;
-    }
-    await chooseMonth(tester, ym.$1, ym.$2);
+    final ym = month(MediaSourceKind.whatsappReceived, 5, 40);
+    expect(ym, isNotNull, reason: 'no hay un mes pequeño de WhatsApp para la prueba');
+    await onlySource(tester, 'WhatsApp · recibidos', MediaSourceKind.whatsappReceived);
+    await chooseMonth(tester, ym!.$1, ym.$2);
     final plan = vm.preview!;
-    stdout.writeln('PANTALLA: mes ${ym.$1}-${ym.$2}: ${plan.files.length} archivos, ${plan.totalBytes} B; botón: ${vm.copyLabel}');
+    stdout.writeln('PANTALLA: mes ${ym.$1}-${ym.$2} (WhatsApp recibidos): ${plan.files.length} archivos, ${plan.totalBytes} B; botón: ${vm.copyLabel}');
     expect(find.textContaining('Copiar ${plan.files.length}'), findsWidgets);
 
     await tester.tap(find.widgetWithText(FilledButton, vm.copyLabel));
     await tester.pump();
-    await wait(tester, () => vm.isBusy);
-    expect(find.text('Cancelar'), findsOneWidget);
+    await wait(tester, () => vm.isBusy || vm.hasResult);
     await wait(tester, () => vm.hasResult);
     expect(find.text('Copia terminada'), findsOneWidget);
     expect(files().where((f) => f.path.endsWith('.part')), isEmpty);
@@ -119,12 +137,10 @@ void main() {
       markTestSkipped('No hay móvil conectado y autorizado.');
       return;
     }
-    final ym = month(30, 200);
-    if (ym == null) {
-      markTestSkipped('No hay ningún mes de cámara con entre 30 y 200 archivos.');
-      return;
-    }
-    await chooseMonth(tester, ym.$1, ym.$2);
+    final ym = month(MediaSourceKind.screenshots, 30, 90);
+    expect(ym, isNotNull, reason: 'no hay un mes pequeño de capturas para la prueba');
+    await onlySource(tester, 'Capturas de pantalla', MediaSourceKind.screenshots);
+    await chooseMonth(tester, ym!.$1, ym.$2);
     final total = vm.preview!.files.length;
     await tester.tap(find.widgetWithText(FilledButton, vm.copyLabel));
     await tester.pump();

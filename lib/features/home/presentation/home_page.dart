@@ -53,12 +53,12 @@ class _HomePageState extends State<HomePage> {
             'Si cierras ahora, la copia se detiene. Lo que ya está copiado se '
             'conserva y podrás seguir más tarde donde lo dejaste.'),
         actions: [
-          TextButton(
+          FilledButton(
             autofocus: true,
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('Seguir copiando'),
           ),
-          FilledButton(
+          OutlinedButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('Cerrar y parar la copia'),
           ),

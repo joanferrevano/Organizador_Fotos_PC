@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photo_organizer_pc/core/adb/adb_client.dart';
@@ -169,7 +170,8 @@ void main() {
     final vm = await ready(tester, mode: mode);
     set(vm);
     vm.notifyListeners();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500)); // acaban las animaciones
     return vm;
   }
 
@@ -220,6 +222,10 @@ void main() {
     for (final e in states.entries) {
       testWidgets('${e.key} (${m.key})', (tester) async {
         await withState(tester, m.value, e.value);
+        if (e.key == 'copiando') {
+          expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Actualizar')).onPressed, isNull);
+          expect(tester.renderObject<RenderParagraph>(find.text('Actualizar')).text.style?.color?.a, closeTo(0.55, 0.01));
+        }
         await shot(tester, '${e.key}_1100x800_${m.key}');
       });
     }
@@ -233,6 +239,7 @@ void main() {
         (_) {},
       );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Hay una copia en marcha'), findsOneWidget);
       await shot(tester, 'cerrar_copiando_1100x800_${m.key}');

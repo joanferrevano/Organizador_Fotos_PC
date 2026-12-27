@@ -47,11 +47,15 @@ class ResultPanel extends StatelessWidget {
 
     final actions = <Widget>[
       if (primaryIsResume) ...[
-        if (canResume)
-          FilledButton(onPressed: vm.resumeCopy, child: const Text('Seguir copiando')),
+        // Con un problema del PC, lo primero es cambiar de carpeta; «Seguir
+        // copiando» queda para cuando se haya liberado espacio.
         if (r.stopReason != null)
-          OutlinedButton(
+          FilledButton(
               onPressed: vm.chooseDestination, child: const Text('Cambiar carpeta')),
+        if (canResume)
+          r.stopReason != null
+              ? OutlinedButton(onPressed: vm.resumeCopy, child: const Text('Seguir copiando'))
+              : FilledButton(onPressed: vm.resumeCopy, child: const Text('Seguir copiando')),
         if (r.copied > 0 || r.skipped > 0) openFolder(primary: !canResume && r.stopReason == null),
       ] else ...[
         openFolder(primary: true),
@@ -143,6 +147,15 @@ class ResultPanel extends StatelessWidget {
         '${SafeCopier.stopMessages[r.stopReason!]} Quedan $left por copiar. $keep',
         i,
         p.danger
+      );
+    }
+    if (r.deviceLost && vm.deviceReady) {
+      return (
+        'Móvil conectado de nuevo',
+        'Quedan $left por copiar. $keep Pulsa «Seguir copiando»: continúa '
+            'donde se quedó.',
+        Icons.usb,
+        p.ok
       );
     }
     if (r.deviceLost) {

@@ -156,6 +156,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: p.text,
+          disabledForegroundColor: p.muted.withValues(alpha: 0.55),
           side: BorderSide(color: p.border),
           minimumSize: const Size(0, 40),
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -166,6 +167,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: p.accent,
+          disabledForegroundColor: p.muted.withValues(alpha: 0.55),
           minimumSize: const Size(0, 36),
           shape: shape,
           textStyle: t(AppText.body, w: FontWeight.w500),

@@ -28,6 +28,7 @@ class ADBService implements AdbClient {
   final ProcessRunner _run;
   final ProcessStarter _start;
   String? _serial;
+  final Map<String, String?> _marketNames = {};
 
   static final Map<String, Future<void>> _serverStarted = {};
 
@@ -84,10 +85,42 @@ class ADBService implements AdbClient {
     }
     try {
       final r = await _run(adb, ['devices', '-l']);
-      return _parseDevices(r.stdout.toString());
+      final info = _parseDevices(r.stdout.toString());
+      if (info.isReady) {
+        final name = await _marketName(info.serial!);
+        return DeviceInfo(DeviceStatus.ready,
+            serial: info.serial, model: info.model, marketName: name);
+      }
+      return info;
     } catch (_) {
       return const DeviceInfo(DeviceStatus.noDevice);
     }
+  }
+
+  /// Nombre comercial del móvil (se pregunta una vez por móvil y se recuerda).
+  Future<String?> _marketName(String serial) async {
+    if (_marketNames.containsKey(serial)) return _marketNames[serial];
+    String? found;
+    for (final prop in const [
+      'ro.product.marketname',
+      'ro.product.vendor.marketname',
+      'ro.product.odm.marketname',
+      'ro.config.marketing_name',
+      'ro.vendor.product.display',
+    ]) {
+      try {
+        final r = await _run(await _adb(), ['-s', serial, 'shell', 'getprop', prop]);
+        final v = r.stdout.toString().trim();
+        if (r.exitCode == 0 && v.isNotEmpty) {
+          found = v;
+          break;
+        }
+      } catch (_) {
+        return null; // sin respuesta: se vuelve a intentar en el siguiente sondeo
+      }
+    }
+    _marketNames[serial] = found;
+    return found;
   }
 
   DeviceInfo _parseDevices(String output) {

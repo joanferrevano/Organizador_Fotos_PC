@@ -11,6 +11,7 @@ class SettingsButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: 'Ajustes',
+      iconSize: MediaQuery.textScalerOf(context).scale(24),
       icon: const Icon(Icons.settings_outlined),
       onPressed: () => showDialog<void>(
         context: context,

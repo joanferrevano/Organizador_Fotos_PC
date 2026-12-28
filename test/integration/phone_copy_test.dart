@@ -83,7 +83,7 @@ void main() {
     expect(dest.listSync().length, 1);
   });
 
-  test('copia real de un vídeo lv_0_… (26 MB): tamaño y fecha', () async {
+  test('copia real de un vídeo lv_0_… (26 MB): tamaño y fecha', () async {
     final e = await find(_camera, 'lv_0_20260628175344.mp4');
     if (e == null) return;
     final o = await SafeCopier(adb).copyFile(
@@ -110,7 +110,7 @@ void main() {
     expect(dest.listSync(), isEmpty);
   });
 
-  test('cancelar un vídeo de 102 MB a mitad: sin temporal ni archivo final', () async {
+  test('cancelar un vídeo de 102 MB a mitad: sin temporal ni archivo final', () async {
     final e = await find(_camera, 'lv_0_20261009193940.mp4');
     if (e == null) return;
     final token = CancelToken();

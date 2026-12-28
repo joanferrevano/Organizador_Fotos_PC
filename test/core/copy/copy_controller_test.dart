@@ -119,7 +119,7 @@ void main() {
   });
 
   test('sin espacio en el disco: avisa antes de copiar y no copia nada', () async {
-    freeBytes = 1000; // hay menos que los 100 MB de margen
+    freeBytes = 1000; // hay menos que los 100 MB de margen
     final c = make();
     await c.start(camera);
     expect(c.errorMessage, contains('No hay espacio suficiente'));
@@ -168,6 +168,41 @@ void main() {
     final plan = await c.scan(camera);
     expect(plan!.leftOut.summary, contains('1 de la papelera'));
     expect(plan.files.length, 6);
-    expect(CopyController.formatBytes(plan.totalBytes), '1,1 KB');
+    expect(CopyController.formatBytes(plan.totalBytes), '1,1 KB');
   });
+
+  test('seguir una copia empezada: el tiempo restante aparece a los pocos segundos de copiar datos nuevos',
+      () async {
+    final big = FakeAdb();
+    for (var i = 0; i < 14; i++) {
+      big.addFile('${FakePhone.internal}/DCIM/Camera', 'IMG_202603${10 + i}_120000.jpg',
+          List.filled(6 * 1024 * 1024, i));
+    }
+    adb = big;
+    final c = make();
+    await c.init();
+    // Primera pasada: se cancela tras 8 archivos.
+    var n = 0;
+    big.onPullStart = (_) async {
+      if (++n == 9) c.cancel();
+    };
+    await c.start(camera);
+    expect(c.report!.copied, 8);
+
+    // Segunda pasada: los 8 primeros se saltan al instante; los demás tardan.
+    big.onPullStart = (_) async =>
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+    String? firstEstimate;
+    Duration? at;
+    c.addListener(() {
+      if (firstEstimate == null && c.remainingEstimate != null) {
+        firstEstimate = c.remainingEstimate;
+        at = c.elapsed;
+      }
+    });
+    await c.start(camera);
+    expect(c.report!.skipped, 8);
+    expect(firstEstimate, isNotNull, reason: 'nunca llegó a estimarse');
+    expect(at!.inSeconds, lessThanOrEqualTo(4), reason: 'tarda demasiado en aparecer');
+  }, timeout: const Timeout(Duration(seconds: 40)));
 }

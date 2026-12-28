@@ -37,11 +37,11 @@ class ResultPanel extends StatelessWidget {
       return primary
           ? FilledButton.icon(
               onPressed: vm.openResultFolder,
-              icon: const Icon(Icons.folder_open_outlined, size: 18),
+              icon: Icon(Icons.folder_open_outlined, size: scaledSize(context, 18)),
               label: label)
           : OutlinedButton.icon(
               onPressed: vm.openResultFolder,
-              icon: const Icon(Icons.folder_open_outlined, size: 18),
+              icon: Icon(Icons.folder_open_outlined, size: scaledSize(context, 18)),
               label: label);
     }
 
@@ -76,7 +76,9 @@ class ResultPanel extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, color: color, size: 26),
+                FirstLine(
+                    style: text.titleLarge,
+                    child: Icon(icon, color: color, size: scaledSize(context, 26))),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -93,7 +95,7 @@ class ResultPanel extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Padding(
-              padding: const EdgeInsets.only(left: 38),
+              padding: EdgeInsets.only(left: scaledSize(context, 38)),
               child: Wrap(
                 spacing: 24,
                 runSpacing: 4,
@@ -104,17 +106,17 @@ class ResultPanel extends StatelessWidget {
             ),
             if (r.failed.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(left: 38, top: 12),
+                padding: EdgeInsets.only(left: scaledSize(context, 38), top: 12),
                 child: _FailedList(report: r),
               ),
             const SizedBox(height: 16),
             Padding(
-              padding: const EdgeInsets.only(left: 38),
+              padding: EdgeInsets.only(left: scaledSize(context, 38)),
               child: Wrap(spacing: 10, runSpacing: 8, children: actions),
             ),
             if (primaryIsResume && !vm.deviceReady && r.deviceLost)
               Padding(
-                padding: const EdgeInsets.only(left: 38, top: 10),
+                padding: EdgeInsets.only(left: scaledSize(context, 38), top: 10),
                 child: Text('«Seguir copiando» aparecerá cuando el móvil vuelva a estar listo.',
                     style: text.bodySmall),
               ),

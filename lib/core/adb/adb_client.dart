@@ -9,7 +9,13 @@ class DeviceInfo {
   final String? serial;
   final String? model;
 
-  const DeviceInfo(this.status, {this.serial, this.model});
+  /// Nombre comercial («Móvil de ejemplo 5G»), si el móvil lo dice.
+  final String? marketName;
+
+  const DeviceInfo(this.status, {this.serial, this.model, this.marketName});
+
+  /// Lo que se enseña: el nombre comercial o, si no hay, el código del modelo.
+  String? get displayName => (marketName != null && marketName!.isNotEmpty) ? marketName : model;
 
   bool get isReady => status == DeviceStatus.ready;
 }

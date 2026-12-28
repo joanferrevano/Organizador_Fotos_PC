@@ -31,7 +31,7 @@ void main() {
   });
   tearDown(() {
     h.vm.dispose();
-    h.tmp.deleteSync(recursive: true);
+    if (h.tmp.existsSync()) h.tmp.deleteSync(recursive: true);
   });
 
   Future<HomeViewModel> started() async {
@@ -138,7 +138,7 @@ void main() {
       expect(vm.blockReason, isNull);
       expect(vm.copyLabel,
           'Copiar ${filesText(425)} · ${formatBytes(vm.preview!.totalBytes)}');
-      expect(vm.copyLabel, startsWith('Copiar 425 archivos · 8,5 GB'));
+      expect(vm.copyLabel, startsWith('Copiar 425 archivos · 8,5 GB'));
     });
 
     test('sin móvil: lo explica', () async {
@@ -184,17 +184,17 @@ void main() {
 
     test('sin carpeta de destino', () async {
       final h2 = makeVm(adb);
-      addTearDown(() => h2.tmp.deleteSync(recursive: true));
+      
       await h2.vm.init();
       await idle(h2.vm);
       expect(h2.vm.blockReason, 'Elige dónde guardar las copias.');
-      expect(h2.vm.copyLabel, startsWith('Copiar 425 archivos'));
+      expect(h2.vm.copyLabel, startsWith('Copiar 425 archivos'));
       h2.vm.dispose();
     });
 
     test('sin espacio en el disco', () async {
       final h2 = makeVm(adb, destination: dest, freeBytes: 1024 * 1024 * 1024);
-      addTearDown(() => h2.tmp.deleteSync(recursive: true));
+      
       await h2.vm.init();
       await idle(h2.vm);
       expect(h2.vm.blockReason, contains('No hay espacio suficiente'));
@@ -218,10 +218,10 @@ void main() {
       final out = Directory.systemTemp.createTempSync('home_copy_');
       addTearDown(() => out.deleteSync(recursive: true));
       final h2 = makeVm(real, destination: out.path);
-      addTearDown(() => h2.tmp.deleteSync(recursive: true));
+      
       await h2.vm.init();
       await idle(h2.vm);
-      expect(h2.vm.copyLabel, startsWith('Copiar 6 archivos'));
+      expect(h2.vm.copyLabel, startsWith('Copiar 6 archivos'));
       await h2.vm.copyNow();
       expect(h2.vm.report!.copied, 6);
       expect(h2.vm.report!.skipped, 0);

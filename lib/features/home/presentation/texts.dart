@@ -16,7 +16,7 @@ String dayText(DateTime d) => '${d.day} de ${monthNames[d.month - 1]} de ${d.yea
     case DeviceStatus.ready:
       return (
         title: 'Móvil conectado',
-        detail: d!.model == null ? '' : d.model!,
+        detail: d!.displayName ?? '',
       );
     case DeviceStatus.noDevice:
       return (

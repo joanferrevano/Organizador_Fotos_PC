@@ -61,6 +61,11 @@ Harness makeVm(
   DateTime? now,
 }) {
   final tmp = Directory.systemTemp.createTempSync('ui_');
+  addTearDown(() {
+    try {
+      tmp.deleteSync(recursive: true);
+    } catch (_) {}
+  });
   final file = File(p.join(tmp.path, 'settings.json'));
   if (destination != null) {
     file.writeAsStringSync('{"destination": ${_json(destination)}}');
@@ -89,8 +94,11 @@ Future<void> pumpApp(
   HomeViewModel vm, {
   Size size = const Size(1100, 800),
   ThemeMode mode = ThemeMode.light,
+  double textScale = 1,
 }) async {
   vm.themeMode = mode;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   // init() lee el tema guardado: se guarda el pedido para que no lo pise.
   await tester.runAsync(() => vm.settings.saveTheme(mode == ThemeMode.dark
       ? 'dark'

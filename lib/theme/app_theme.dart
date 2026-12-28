@@ -102,7 +102,8 @@ class AppTheme {
             fontWeight: w,
             color: c ?? p.text,
             letterSpacing: 0,
-            height: 1.4);
+            height: 1.4,
+            leadingDistribution: TextLeadingDistribution.even);
     TextStyle? flat(TextStyle? s) => s?.copyWith(letterSpacing: 0);
     final t0 = base.textTheme;
     final flatBase = t0.copyWith(

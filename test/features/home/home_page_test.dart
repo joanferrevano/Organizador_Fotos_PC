@@ -21,12 +21,12 @@ void main() {
     await tester.runAsync(() => h.vm.init());
     await settle(tester, vm: h.vm);
     expect(find.text('Móvil conectado'), findsOneWidget);
-    expect(find.text('Copiar 425 archivos · 8,5 GB'), findsOneWidget);
+    expect(find.text('Copiar 425 archivos · 8,5 GB'), findsOneWidget);
 
     await tester.tap(find.text('WhatsApp · enviados'));
     await settle(tester, vm: h.vm);
-    expect(find.text('Copiar 545 archivos · 8,5 GB'), findsOneWidget);
-    expect(find.text('120 archivos · 17,2 MB'), findsOneWidget);
+    expect(find.text('Copiar 545 archivos · 8,5 GB'), findsOneWidget);
+    expect(find.text('120 archivos · 17,2 MB'), findsOneWidget);
   });
 
   testWidgets('sin móvil: solo los 3 pasos, sin formulario ni botón Copiar', (tester) async {
@@ -63,7 +63,7 @@ void main() {
     await settle(tester, vm: h.vm);
     expect(find.text('Móvil conectado'), findsOneWidget);
     expect(find.byType(Checkbox), findsWidgets);
-    expect(find.text('Copiar 425 archivos · 8,5 GB'), findsOneWidget);
+    expect(find.text('Copiar 425 archivos · 8,5 GB'), findsOneWidget);
   });
 
   testWidgets('sin destino: el botón principal es «Elegir carpeta»', (tester) async {
@@ -157,7 +157,7 @@ void main() {
     await tester.pump();
     expect(find.text('Memoria interna y tarjeta SD'), findsOneWidget);
     expect(find.textContaining('Concierto de ejemplo'), findsOneWidget);
-    expect(find.text('50 archivos · 650 MB'), findsOneWidget);
+    expect(find.text('50 archivos · 650 MB'), findsOneWidget);
   });
 
   testWidgets('lo dejado fuera: una línea y el detalle desplegable', (tester) async {
@@ -165,7 +165,7 @@ void main() {
     await pumpApp(tester, h.vm, size: const Size(1100, 800));
     await tester.runAsync(() => h.vm.init());
     await settle(tester, vm: h.vm);
-    expect(find.textContaining('Se dejan fuera 23 archivos'), findsOneWidget);
+    expect(find.textContaining('Se dejan fuera 23 archivos'), findsOneWidget);
     expect(find.text('· 23 en la papelera de la galería'), findsNothing);
     await tester.tap(find.text('Ver detalle'));
     await tester.pump();

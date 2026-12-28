@@ -73,14 +73,28 @@ class CopyController extends ChangeNotifier {
     if (pr == null || !isBusy) return null;
     final realDone = pr.bytesDone - pr.skippedBytes;
     final left = toCopyBytes - realDone;
-    if (elapsed.inSeconds < 5 || realDone < 4 * 1024 * 1024) return null;
+    // La velocidad se mide desde la última vez que se saltó un archivo, para
+    // que los archivos ya copiados (que pasan al instante) no la falseen.
+    final seconds = (elapsed - _realSince).inMilliseconds / 1000;
+    final bytes = realDone - _realBase;
+    if (seconds < 2 || bytes < 1024 * 1024) return null;
     if (left <= 0) return 'menos de un minuto';
-    final rate = realDone / (elapsed.inMilliseconds / 1000);
+    final rate = bytes / seconds;
     if (rate <= 0) return null;
     return remainingText(Duration(seconds: (left / rate).round()));
   }
 
-  bool? get isDeviceConnected => device?.isReady;
+  Duration _realSince = Duration.zero;
+  int _realBase = 0;
+  int _lastSkippedBytes = 0;
+
+  void _trackProgress(CopyProgress pr) {
+    if (pr.skippedBytes != _lastSkippedBytes) {
+      _lastSkippedBytes = pr.skippedBytes;
+      _realSince = elapsed;
+      _realBase = pr.bytesDone - pr.skippedBytes;
+    }
+  }
 
   // ----------------------------------------------------------------- móvil
 
@@ -207,7 +221,11 @@ class CopyController extends ChangeNotifier {
         return;
       }
 
+      _realSince = Duration.zero;
+      _realBase = 0;
+      _lastSkippedBytes = 0;
       final r = await service.run(p, dest, cancel: _cancel, onProgress: (pr) {
+        _trackProgress(pr);
         progress = pr;
         notifyListeners();
       });

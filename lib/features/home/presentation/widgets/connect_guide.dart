@@ -67,11 +67,15 @@ class ConnectGuide extends StatelessWidget {
             ),
           const SizedBox(height: 8),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2, color: p.muted),
+              FirstLine(
+                style: text.bodySmall,
+                child: SizedBox(
+                  width: scaledSize(context, 14),
+                  height: scaledSize(context, 14),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: p.muted),
+                ),
               ),
               const SizedBox(width: 10),
               Flexible(
@@ -106,14 +110,18 @@ class _Step extends StatelessWidget {
     final p = context.palette;
     final style = Theme.of(context).textTheme;
     final fill = done || active ? p.accent : Colors.transparent;
+    final body = style.bodyMedium;
+    final lh = lineHeightOf(context, body);
+    // La bolita crece con el texto y su primera línea queda centrada con ella.
+    final badge = lh + 8 < 28 ? 28.0 : lh + 8;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 28,
-            height: 28,
+            width: badge,
+            height: badge,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -121,22 +129,25 @@ class _Step extends StatelessWidget {
               border: Border.all(color: done || active ? p.accent : p.border, width: 1.5),
             ),
             child: done
-                ? Icon(Icons.check, size: 18, color: p.onAccent)
+                ? Icon(Icons.check, size: scaledSize(context, 18), color: p.onAccent)
                 : Text('$number',
-                    style: style.bodyMedium?.copyWith(
+                    textHeightBehavior: const TextHeightBehavior(
+                        applyHeightToFirstAscent: false,
+                        applyHeightToLastDescent: false),
+                    style: body?.copyWith(
+                        height: 1,
                         color: active ? p.onAccent : p.muted,
                         fontWeight: FontWeight.w600)),
           ),
-          const SizedBox(width: 14),
+          SizedBox(width: scaledSize(context, 14)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 3),
+                  padding: EdgeInsets.only(top: (badge - lh) / 2),
                   child: Text(text,
-                      style: style.bodyMedium?.copyWith(
-                          color: done ? p.muted : p.text)),
+                      style: body?.copyWith(color: done ? p.muted : p.text)),
                 ),
                 ?child,
               ],

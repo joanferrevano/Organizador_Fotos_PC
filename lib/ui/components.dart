@@ -9,6 +9,33 @@ const double kWideBreakpoint = 1000;
 const double kNarrowMaxWidth = 720;
 const double kWideMaxWidth = 1080;
 
+/// Alto de una línea de texto con el tamaño de letra de Windows aplicado.
+double lineHeightOf(BuildContext context, TextStyle? style) =>
+    MediaQuery.textScalerOf(context).scale(style?.fontSize ?? AppText.body) *
+    (style?.height ?? 1.4);
+
+/// Tamaño de un icono que crece con el texto (para que no queden pequeños).
+double scaledSize(BuildContext context, double size) =>
+    MediaQuery.textScalerOf(context).scale(size);
+
+/// Pone un elemento (icono, casilla, punto) centrado en la PRIMERA línea del
+/// texto que lo acompaña, también con la letra ampliada.
+class FirstLine extends StatelessWidget {
+  final TextStyle? style;
+  final Widget child;
+  final double minHeight;
+  const FirstLine({super.key, required this.style, required this.child, this.minHeight = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    final h = lineHeightOf(context, style);
+    return SizedBox(
+      height: h < minHeight ? minHeight : h,
+      child: Center(child: child),
+    );
+  }
+}
+
 /// Centra el contenido con el ancho máximo y un margen que se adapta.
 class CenteredContent extends StatelessWidget {
   final Widget child;
@@ -94,13 +121,23 @@ class OptionRow extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ExcludeFocus(
-                  child: ExcludeSemantics(
-                    child: IgnorePointer(
-                      child: SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: Checkbox(value: value, onChanged: (_) {}),
+                FirstLine(
+                  style: text.bodyMedium,
+                  minHeight: 24,
+                  child: ExcludeFocus(
+                    child: ExcludeSemantics(
+                      child: IgnorePointer(
+                        child: SizedBox(
+                          width: scaledSize(context, 24),
+                          height: scaledSize(context, 24),
+                          child: FittedBox(
+                            child: SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: Checkbox(value: value, onChanged: (_) {}),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -119,9 +156,14 @@ class OptionRow extends StatelessWidget {
                 if (trailing != null) ...[
                   const SizedBox(width: 12),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 170),
-                    child: Text(trailing!,
-                        textAlign: TextAlign.right, style: text.bodySmall),
+                    constraints: BoxConstraints(
+                        maxWidth: scaledSize(context, 150) < 170 ? 170 : scaledSize(context, 150),
+                        minHeight: lineHeightOf(context, text.bodyMedium)),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(trailing!,
+                          textAlign: TextAlign.right, style: text.bodySmall),
+                    ),
                   ),
                 ],
               ],
@@ -173,8 +215,11 @@ class _DisclosureState extends State<Disclosure> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(open ? Icons.expand_less : Icons.expand_more,
-                      size: 20, color: p.muted),
+                  FirstLine(
+                    style: text.bodyMedium,
+                    child: Icon(open ? Icons.expand_less : Icons.expand_more,
+                        size: scaledSize(context, 20), color: p.muted),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
@@ -193,7 +238,7 @@ class _DisclosureState extends State<Disclosure> {
         ),
         if (open)
           Padding(
-            padding: const EdgeInsets.only(left: 28, bottom: 4),
+            padding: EdgeInsets.only(left: scaledSize(context, 28), bottom: 4),
             child: widget.child,
           ),
       ],
@@ -246,7 +291,9 @@ class _NoticeState extends State<Notice> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 20, color: color),
+            FirstLine(
+                style: text.bodyMedium,
+                child: Icon(icon, size: scaledSize(context, 20), color: color)),
             const SizedBox(width: 10),
             Expanded(
               child: Column(

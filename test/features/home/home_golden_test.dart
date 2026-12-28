@@ -36,9 +36,9 @@ void main() {
   const modes = {'claro': ThemeMode.light, 'oscuro': ThemeMode.dark};
 
   Future<HomeViewModel> ready(WidgetTester tester,
-      {Size size = normal, ThemeMode mode = ThemeMode.light, bool extras = true, String? dest = _dest}) async {
+      {Size size = normal, ThemeMode mode = ThemeMode.light, bool extras = true, String? dest = _dest, double scale = 1}) async {
     final h = makeVm(FakePhone.showcase().adb, destination: dest);
-    await pumpApp(tester, h.vm, size: size, mode: mode);
+    await pumpApp(tester, h.vm, size: size, mode: mode, textScale: scale);
     await tester.runAsync(() => h.vm.init());
     await settle(tester, vm: h.vm);
     if (extras) {
@@ -142,6 +142,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await shot(tester, 'desplegado_1100x1100_claro');
   });
+
+  // ------------------------------------------- texto ampliado de Windows
+
+  for (final scale in [1.25, 1.5]) {
+    final tag = (scale * 100).round();
+    for (final m in modes.entries) {
+      testWidgets('listo con texto al $tag % (${m.key})', (tester) async {
+        await ready(tester, mode: m.value, scale: scale);
+        await shot(tester, 'listo_texto${tag}_1100x800_${m.key}');
+      });
+    }
+    testWidgets('sin móvil con texto al $tag %', (tester) async {
+      final adb = FakeAdb()..device = const DeviceInfo(DeviceStatus.noDevice);
+      final h = makeVm(adb, destination: _dest);
+      await pumpApp(tester, h.vm, textScale: scale);
+      await tester.runAsync(() => h.vm.init());
+      await settle(tester, vm: h.vm);
+      await shot(tester, 'sin_movil_texto${tag}_1100x800_claro');
+    });
+  }
 
   // ------------------------------------------------------------ bloque B
 

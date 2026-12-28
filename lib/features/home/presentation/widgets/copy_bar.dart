@@ -34,7 +34,7 @@ class CopyBar extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(Icons.folder_outlined, size: 18, color: p.muted),
+            FirstLine(style: text.bodyMedium, child: Icon(Icons.folder_outlined, size: scaledSize(context, 18), color: p.muted)),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -55,18 +55,18 @@ class CopyBar extends StatelessWidget {
         ),
         if (dest != null && free != null)
           Padding(
-            padding: const EdgeInsets.only(left: 26),
+            padding: EdgeInsets.only(left: scaledSize(context, 26)),
             child: Text('Quedan ${formatBytes(free)} libres · se ordenan por año y mes',
                 style: text.bodySmall),
           )
         else if (dest == null)
           Padding(
-            padding: const EdgeInsets.only(left: 26),
+            padding: EdgeInsets.only(left: scaledSize(context, 26)),
             child: Text('Se ordenarán solas por año y mes.', style: text.bodySmall),
           ),
         if (note != null)
           Padding(
-            padding: const EdgeInsets.only(left: 26, top: 2),
+            padding: EdgeInsets.only(left: scaledSize(context, 26), top: 2),
             child: Text(note,
                 style: text.bodySmall?.copyWith(
                     color: reason == null ? p.muted : p.text,
@@ -78,7 +78,7 @@ class CopyBar extends StatelessWidget {
     final button = dest == null
         ? FilledButton.icon(
             onPressed: vm.isBusy ? null : vm.chooseDestination,
-            icon: const Icon(Icons.folder_open_outlined, size: 18),
+            icon: Icon(Icons.folder_open_outlined, size: scaledSize(context, 18)),
             label: const Text('Elegir carpeta'),
           )
         : FilledButton(

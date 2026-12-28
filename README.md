@@ -1,166 +1,75 @@
-# 📱 Photo Organizer PC
+# Organizador de fotos
 
-Organiza tus fotos de Android en tu PC con Flutter. Simple, rápido y eficiente.
+Copia las fotos y vídeos de tu móvil Android al ordenador por cable USB y los deja ordenados por año y mes. Hecha con Flutter para Windows (probada) y Linux (sin probar).
 
-## 🚀 ¿Qué hace esta app?
+![Pantalla principal](test/goldens/listo_1100x800_claro.png)
 
-* 🔌 **Detecta automáticamente** tu Android conectado por USB
-* 📁 **Organiza fotos y videos** de forma inteligente
-* 🖥️ **Interfaz moderna** para Windows y Linux
-* ⚡ **Transferencia rápida** sin complicaciones
-* 📱 **Monitoriza tu móvil** con scrcpy desde la app (Linux y Windows)
+## Qué hace de verdad
 
----
+- Lee el móvil **una sola vez** al conectarlo (unos 6 s con 23.000 archivos). Después, marcar casillas o cambiar fechas es instantáneo: el filtrado se hace en memoria.
+- Copia de estos orígenes: **Cámara**, **Capturas de pantalla**, **Vídeos de CapCut**, **WhatsApp recibidos** (también GIFs y notas de vídeo), **WhatsApp enviados** y **Otras carpetas** con fotos o vídeos (álbumes, Descargas…). Funciona con la memoria interna y con la tarjeta SD.
+- Filtra por **todo**, **hoy**, **un año**, **un mes** o **un día**, y por fotos o vídeos, o por memoria interna o tarjeta SD.
+- Guarda en la carpeta que elijas, como `Cámara / 2026 / 03 - Marzo / archivo.jpg`. Los archivos sin fecha van a `Sin fecha`.
+- Antes de copiar dice cuántos archivos son, cuánto ocupan y cuánto espacio queda. Durante la copia enseña el progreso por tamaño, el tiempo restante aproximado y el archivo actual.
+- Se puede **cancelar** y **seguir después**: lo ya copiado se salta (mismo tamaño y fecha) y solo se copia lo que falta. También se sigue tras desenchufar el móvil o quedarse sin disco.
+- Con una copia en marcha, cerrar la ventana pide confirmación y no deja archivos a medias.
+- «Ver la pantalla del móvil» abre scrcpy.
+- Ajustes: solo el tema (sistema, claro u oscuro).
 
-## 📦 Instalación Rápida
+### Qué NO hace
 
-### 1. Clonar y ejecutar la app
+- **No toca el móvil**: solo lee. No borra, mueve, renombra ni escribe nada en él.
+- **No borra ni sobrescribe nada en el PC.** Si ya existe un archivo con el mismo nombre y distinto contenido, guarda los dos (`foto (2).jpg`).
+- No copia stickers de WhatsApp, la papelera de la galería (`.trashed-…`), archivos ocultos ni miniaturas, y lo avisa en pantalla.
+
+## Cómo se usa
+
+1. En el móvil, activa las **opciones de desarrollador** y la **depuración USB** (la app lo explica paso a paso).
+2. Conecta el móvil con un cable que transmita datos, desbloquéalo y acepta «¿Permitir la depuración USB?».
+3. Abre la app, marca qué copiar y las fechas.
+4. Elige la carpeta de destino la primera vez (se recuerda) y pulsa **Copiar**.
+
+![Copiando](test/goldens/copiando_1100x800_oscuro.png)
+
+## Cómo compilar
+
+Necesitas [Flutter](https://docs.flutter.dev/get-started/install) (probado con 3.41) y el soporte de escritorio de tu sistema.
 
 ```bash
-git clone https://github.com/Joanfv05/Organizador_Fotos_PC.git
-cd photo_organizer_pc
+git clone https://github.com/joanferrevano/Organizador_Fotos_PC.git
+cd Organizador_Fotos_PC
 flutter pub get
-flutter run
+flutter run -d windows            # o: flutter run -d linux
+flutter build windows             # deja el programa en build/windows/x64/runner/Release/
 ```
 
-### 2. Estructura de binarios
+`adb` y `scrcpy` van incluidos en `external/adb/<sistema>/` y el build los copia junto al ejecutable (`tools/adb`). Si no están, la app usa los del `PATH`.
 
-Los binarios de **ADB y scrcpy** no están en assets, sino en:
-
-```
-external/adb/
-├── linux/
-│   ├── adb
-│   ├── scrcpy
-│   └── otros archivos
-└── windows/
-    ├── adb.exe
-    ├── scrcpy.exe
-    └── otros archivos
-```
-
-* Windows usa directamente los binarios de `external/adb/windows/`
-* Linux usa los binarios de `external/adb/linux/`
-
----
-
-### 3. Permisos en Linux (muy importante)
-
-Linux **requiere permisos de ejecución** y acceso a USB para que `adb` y `scrcpy` funcionen:
+Tests y análisis:
 
 ```bash
-cd ~/Escritorio/Organizador_Fotos_PC/external/adb/linux
-chmod +x adb scrcpy
-
-# Si hay problemas con USB:
-sudo usermod -aG plugdev $USER
+flutter analyze
+flutter test
 ```
 
-Luego cierra sesión y vuelve a entrar.
+Los tests usan un móvil simulado con datos inventados. Los de `test/integration/` usan tu móvil de verdad si hay uno conectado y autorizado (solo leen y copian a una carpeta temporal que borran); sin móvil se saltan solos. Para saltarlos: `SKIP_PHONE_TESTS=1`. Las imágenes de `test/goldens/` se regeneran con `flutter test --update-goldens test/features/home/home_golden_test.dart` (en Windows, con `FLUTTER_ROOT` apuntando a Flutter y la fuente Segoe UI).
 
-Después de esto, la app podrá iniciar `adb` y `scrcpy` automáticamente sin errores.
+## Linux (sin probar)
 
----
+El código y el build de Linux existen, pero **no se han probado**. Lo que haría falta:
 
-### 4. Instalar ADB y scrcpy opcionales (si quieres usar los binarios del sistema)
+- Dependencias de compilación de Flutter (por ejemplo `clang cmake ninja-build pkg-config libgtk-3-dev`).
+- Permisos USB: reglas udev de Android (paquete `android-sdk-platform-tools-common` o `android-udev-rules`) y tu usuario en el grupo `plugdev`. Después, desenchufa y vuelve a enchufar el móvil.
+- Los binarios de `external/adb/linux/` deben ser ejecutables (la app intenta `chmod +x`). Si da problemas, instala `adb` y `scrcpy` con tu gestor de paquetes.
+- Para elegir carpeta, el selector del sistema (`xdg-desktop-portal` o GTK).
 
-```bash
-sudo apt update && sudo apt install android-tools-adb scrcpy
-adb version
-scrcpy --version
-```
+## Problemas comunes
 
-> ⚠️ Nota: la app detectará automáticamente `adb` y `scrcpy` del sistema si existen, pero **los binarios incluidos en `external/adb/` siguen siendo los recomendados**.
-
----
-
-## 🔧 Primeros Pasos
-
-### Paso 1: Activar depuración USB en tu Android
-
-1. Ve a **Ajustes > Acerca del teléfono**
-2. Toca **"Número de compilación" 7 veces** (activa "Opciones de desarrollador")
-3. Ve a **Opciones de desarrollador > Depuración USB** y ACTÍVALO
-
-### Paso 2: Conectar y usar
-
-1. **Conecta tu Android** por USB
-2. **Acepta "Permitir depuración USB"** en el teléfono
-3. **¡Listo!** La app detectará tu dispositivo automáticamente
-
----
-
-## 🐛 Problemas Comunes
-
-### ❌ "No detecta mi Android"
-
-```bash
-adb kill-server && adb start-server
-sudo adb devices  # Problema de permisos
-```
-
-### ❌ "scrcpy no muestra pantalla en Linux"
-
-* Verifica que los binarios `adb` y `scrcpy` tengan permisos de ejecución en `external/adb/linux/`
-* La app lanza scrcpy mediante shell (`runInShell: true`) para abrir la ventana de monitorización del móvil
-
-> ⚠️ **Nota importante:** Linux requiere permisos correctos para ejecutar `adb start-server`. No es posible automatizar completamente estos permisos desde la app por seguridad del sistema. Debes ejecutarlos manualmente al menos una vez.
-
----
-
-## 🗂️ Estructura Simple
-
-```
-lib/
-├── core/adb/           ← Gestiona conexión Android y scrcpy
-├── features/           ← Pantallas principales
-├── widgets/            ← Botones y componentes
-└── main.dart           ← Entrada principal
-```
-
----
-
-## 📱 Compatibilidad
-
-| Sistema | Binarios incluidos      | Notas                                                                    |
-| ------- | ----------------------- | ------------------------------------------------------------------------ |
-| Windows | ✅ external/adb/windows/ | Funciona directamente desde ahí                                          |
-| Linux   | ⚠️ external/adb/linux/  | Debes dar permisos y añadir usuario a plugdev antes de usar scrcpy y adb |
-
----
-
-## ⚡ Características Técnicas
-
-* ✅ **Detección automática** de ADB y scrcpy (sistema o `external/adb/`)
-* ✅ **Manejo de errores** robusto
-* ✅ **UI responsiva** con Material Design 3
-* ✅ **Código limpio** y mantenible
-
----
-
-## 🤝 Contribuir
-
-1. **Haz fork** del repo
-2. **Crea una rama** (`feature/nueva-funcionalidad`)
-3. **Envía PR** con tus cambios
-4. **¡Gracias!** 🎉
-
----
-
-## 📄 Licencia
-
-MIT - ¡Usa, modifica, comparte libremente!
-
----
-
-💡 **Tips:**
-
-* Usa cables USB de calidad para mejor velocidad
-* Mantén ADB y scrcpy actualizados
-* La primera conexión puede pedir permisos en el teléfono
-
-✨ **¡Organiza y monitoriza tus recuerdos en segundos!**
-
----
-
-lv_0_20260224111113 tiene que saber guardar estos videos tambien
+- **«No se encuentra el móvil»**: usa un cable de datos (no solo de carga), pon el USB en «Transferencia de archivos», desbloquea el móvil y comprueba que la depuración USB sigue activa.
+- **«El móvil necesita tu permiso»**: mira la pantalla del móvil y pulsa «Permitir». Si no aparece, en opciones de desarrollador usa «Revocar autorizaciones de depuración USB» y vuelve a conectar.
+- **Otro programa usa adb** (Android Studio, otra copia de la app): ciérralo o ejecuta `adb kill-server` y pulsa «Buscar otra vez».
+- **La lista no está al día**: pulsa «Actualizar».
+- **«Esa carpeta está dentro de un proyecto de código»**: la app no guarda copias dentro de carpetas con `pubspec.yaml` o `.git` ni junto al ejecutable. Elige otra, por ejemplo en Imágenes.
+- **La pantalla del móvil no se abre**: el móvil debe estar desbloqueado; si falla, la app lo dice en pantalla y deja el detalle técnico plegado.
+- **Ajustes guardados**: `%APPDATA%\Organizador_Fotos_PC\settings.json` en Windows y `~/.config/organizador_fotos_pc/settings.json` en Linux (carpeta de destino y tema).
+- **Texto muy grande de Windows**: la pantalla se adapta, pero con el tamaño de texto al 150 % o más conviene maximizar la ventana.

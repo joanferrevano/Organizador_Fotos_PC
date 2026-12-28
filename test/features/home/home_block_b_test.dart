@@ -109,10 +109,10 @@ void main() {
       expect(h.vm.isBusy, isTrue);
       expect(find.text('Copiando'), findsOneWidget);
       expect(find.text('Cancelar'), findsOneWidget);
-      expect(find.textContaining('3 de 6 archivos'), findsOneWidget);
+      expect(find.textContaining('3 de 6 archivos'), findsOneWidget);
       expect(find.textContaining('Ahora: '), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      expect(find.text('Copiar 6 archivos · 0 B'), findsNothing);
+      expect(find.text('Copiar 6 archivos · 0 B'), findsNothing);
 
       // Las opciones no responden.
       await tester.tap(find.text('Capturas de pantalla'), warnIfMissed: false);
@@ -141,10 +141,10 @@ void main() {
       h.vm.progress = const CopyProgress(
           index: 10, total: 100, fileName: 'a.jpg', fileTotal: 1, fileBytes: 0,
           bytesDone: 200 * 1024 * 1024, bytesTotal: 1000 * 1024 * 1024);
-      h.vm.fakeElapsed = const Duration(seconds: 2);
+      h.vm.fakeElapsed = const Duration(seconds: 1);
       expect(h.vm.remainingEstimate, isNull, reason: 'muy pronto para estimar');
       h.vm.fakeElapsed = const Duration(seconds: 60);
-      // 200 MB en 60 s → 800 MB restantes a 3,3 MB/s = 240 s = 4 min
+      // 200 MB en 60 s → 800 MB restantes a 3,3 MB/s = 240 s = 4 min
       expect(h.vm.remainingEstimate, 'unos 4 minutos');
       // Lo ya existente no cuenta como velocidad.
       h.vm.progress = const CopyProgress(
@@ -267,7 +267,7 @@ void main() {
       };
       await act(tester, h.vm, () => h.vm.copyNow());
       expect(find.text('Se ha desconectado el móvil'), findsOneWidget);
-      expect(find.textContaining('Quedan 4 archivos por copiar'), findsOneWidget);
+      expect(find.textContaining('Quedan 4 archivos por copiar'), findsOneWidget);
       expect(partFiles(), isEmpty);
 
       // El móvil sigue sin estar: se ve el estado, sin botón para seguir.
@@ -285,7 +285,7 @@ void main() {
       expect(find.text('Seguir copiando'), findsOneWidget);
       expect(find.text('Móvil conectado de nuevo'), findsOneWidget);
       expect(find.text('Se ha desconectado el móvil'), findsNothing);
-      expect(find.textContaining('Quedan 4 archivos por copiar'), findsOneWidget);
+      expect(find.textContaining('Quedan 4 archivos por copiar'), findsOneWidget);
       expect(find.textContaining('Vuelve a conectar'), findsNothing);
       expect(find.widgetWithText(FilledButton, 'Seguir copiando'), findsOneWidget);
       final before = adb.pulled.length;
@@ -310,7 +310,7 @@ void main() {
       await act(tester, h.vm, () => h.vm.copyNow());
       expect(find.text('El disco de destino está lleno'), findsOneWidget);
       expect(find.textContaining('Libera espacio o elige otra carpeta'), findsOneWidget);
-      expect(find.textContaining('Quedan 4 archivos por copiar'), findsOneWidget);
+      expect(find.textContaining('Quedan 4 archivos por copiar'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Cambiar carpeta'), findsOneWidget,
           reason: 'lo principal es cambiar de carpeta');
       expect(find.widgetWithText(OutlinedButton, 'Seguir copiando'), findsOneWidget);

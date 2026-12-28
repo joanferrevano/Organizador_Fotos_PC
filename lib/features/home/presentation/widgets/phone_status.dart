@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../theme/app_theme.dart';
+import '../../../../ui/components.dart';
 import '../home_view_model.dart';
 import '../texts.dart';
 
@@ -27,12 +28,12 @@ class PhoneStatus extends StatelessWidget {
       if (ready) ...[
         TextButton.icon(
           onPressed: vm.isBusy || vm.reading ? null : vm.refresh,
-          icon: const Icon(Icons.refresh, size: 18),
+          icon: Icon(Icons.refresh, size: scaledSize(context, 18)),
           label: const Text('Actualizar'),
         ),
         TextButton.icon(
           onPressed: vm.isBusy ? null : vm.openPhoneScreen,
-          icon: const Icon(Icons.smartphone, size: 18),
+          icon: Icon(Icons.smartphone, size: scaledSize(context, 18)),
           label: const Text('Ver la pantalla del móvil'),
         ),
       ] else if (!searching)
@@ -41,11 +42,15 @@ class PhoneStatus extends StatelessWidget {
 
     final status = Row(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        FirstLine(
+          style: text.titleMedium,
+          child: Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
         ),
         const SizedBox(width: 12),
         Flexible(

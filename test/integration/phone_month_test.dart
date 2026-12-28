@@ -28,7 +28,7 @@ void main() {
       MediaSourceKind.whatsappReceived,
     };
 
-    // 1. Listado de todo y elección de un mes pequeño (10..120 archivos) con
+    // 1. Listado de todo y elección de un mes pequeño (10..120 archivos) con
     //    el mayor número posible de orígenes distintos.
     final all = await service.scan(const CopyRequest(sources: sources));
     final counts = <(int, int), int>{};
@@ -45,7 +45,7 @@ void main() {
         return c != 0 ? c : a.value.compareTo(b.value);
       });
     if (candidates.isEmpty) {
-      markTestSkipped('No hay ningún mes con entre 10 y 120 archivos.');
+      markTestSkipped('No hay ningún mes con entre 10 y 120 archivos.');
       return;
     }
     final (year, month) = candidates.first.key;
@@ -89,7 +89,7 @@ void main() {
         .toList()
       ..sort((a, b) => dayBytes[a]!.compareTo(dayBytes[b]!));
     if (days.isEmpty) {
-      markTestSkipped('No hay un día con vídeos de CapCut de menos de 300 MB.');
+      markTestSkipped('No hay un día con vídeos de CapCut de menos de 300 MB.');
       return;
     }
     final d = days.first;

@@ -95,4 +95,23 @@ void main() {
   test('si ls falla, la carpeta se considera inexistente (null), no vacía', () async {
     expect(await _service(_Runner({})).listDir('/no/existe'), isNull);
   });
+
+  test('muestra el nombre comercial del móvil y lo pregunta una sola vez', () async {
+    final r = _Runner({'ro.product.marketname': 'Móvil de ejemplo 5G\r\n'},
+        devices: 'List of devices attached\nSER1\tdevice model:AB12CD\n');
+    final s = _service(r);
+    final a = await s.deviceInfo();
+    expect(a.marketName, 'Móvil de ejemplo 5G');
+    expect(a.displayName, 'Móvil de ejemplo 5G');
+    expect(a.model, 'AB12CD');
+    await s.deviceInfo();
+    expect(r.calls.where((c) => c.contains('getprop')).length, 1);
+  });
+
+  test('sin nombre comercial se enseña el código del modelo', () async {
+    final r = _Runner({}, devices: 'List of devices attached\nSER1\tdevice model:AB12CD\n');
+    final info = await _service(r).deviceInfo();
+    expect(info.marketName, isNull);
+    expect(info.displayName, 'AB12CD');
+  });
 }

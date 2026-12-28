@@ -14,16 +14,15 @@ void main() {
     'cámara+capcut': const CopyRequest(sources: {MediaSourceKind.camera, MediaSourceKind.capcut}),
     'solo capcut': const CopyRequest(sources: {MediaSourceKind.capcut}),
     'capturas': const CopyRequest(sources: {MediaSourceKind.screenshots}),
-    'whatsapp recibidos': const CopyRequest(sources: {MediaSourceKind.whatsappReceived}),
-    'whatsapp enviados': const CopyRequest(sources: {MediaSourceKind.whatsappSent}),
+    'whatsapp': const CopyRequest(sources: {MediaSourceKind.whatsapp}),
     'todo': CopyRequest(sources: MediaSourceKind.values.toSet(), otherFolders: const {concierto, '${FakePhone.internal}/Download', '${FakePhone.sd}/Pictures/Album'}),
     'otra carpeta': const CopyRequest(sources: {MediaSourceKind.other}, otherFolders: {concierto}),
     'año 2026': const CopyRequest(sources: {MediaSourceKind.camera, MediaSourceKind.capcut}, dateFilter: DateFilter.year(2026)),
-    'mes feb': const CopyRequest(sources: {MediaSourceKind.camera, MediaSourceKind.capcut, MediaSourceKind.whatsappReceived}, dateFilter: DateFilter.month(2026, 2)),
+    'mes feb': const CopyRequest(sources: {MediaSourceKind.camera, MediaSourceKind.capcut, MediaSourceKind.whatsapp}, dateFilter: DateFilter.month(2026, 2)),
     'día': const CopyRequest(sources: {MediaSourceKind.camera}, dateFilter: DateFilter.day(2026, 2, 24)),
-    'solo SD': const CopyRequest(sources: {MediaSourceKind.camera, MediaSourceKind.whatsappReceived}, volume: VolumeScope.sd),
+    'solo SD': const CopyRequest(sources: {MediaSourceKind.camera, MediaSourceKind.whatsapp}, volume: VolumeScope.sd),
     'solo interna': const CopyRequest(sources: {MediaSourceKind.camera, MediaSourceKind.capcut, MediaSourceKind.screenshots}, volume: VolumeScope.internal),
-    'solo vídeos': const CopyRequest(sources: {MediaSourceKind.camera, MediaSourceKind.whatsappReceived}, type: MediaTypeFilter.videos),
+    'solo vídeos': const CopyRequest(sources: {MediaSourceKind.camera, MediaSourceKind.whatsapp}, type: MediaTypeFilter.videos),
     'solo fotos 2026-02': const CopyRequest(sources: {MediaSourceKind.camera, MediaSourceKind.capcut}, dateFilter: DateFilter.month(2026, 2), type: MediaTypeFilter.images),
   };
 
@@ -44,26 +43,9 @@ void main() {
     expect(s[MediaSourceKind.camera]!.files, 6);
     expect(s[MediaSourceKind.capcut]!.files, 2);
     expect(s[MediaSourceKind.screenshots]!.files, 2);
-    expect(s[MediaSourceKind.whatsappReceived]!.files, 3);
-    expect(s[MediaSourceKind.whatsappSent]!.files, 2);
+    expect(s[MediaSourceKind.whatsapp]!.files, 2);
     final y = catalog.summary(const CopyRequest(sources: {}, dateFilter: DateFilter.month(2026, 2)));
     expect(y[MediaSourceKind.capcut]!.files, 1);
-  });
-
-  test('WhatsApp: GIFs animados (recibidos y enviados) y notas de vídeo también se copian', () async {
-    final phone = FakePhone.standard();
-    phone.file('${FakePhone.wa}/WhatsApp Animated Gifs', 'VID-20260126-WA0006.mp4', 16);
-    phone.file('${FakePhone.wa}/WhatsApp Animated Gifs/Private', 'VID-20260126-WA0007.mp4', 16);
-    phone.file('${FakePhone.wa}/WhatsApp Animated Gifs/Sent', 'VID-20260127-WA0008.mp4', 16);
-    phone.file('${FakePhone.wa}/WhatsApp Video Notes/202604', 'VID-20260128-WA0009.mp4', 16);
-    phone.file('${FakePhone.wa}/WhatsApp Video Notes/202606', 'VID-20260129-WA0010.mp4', 16);
-    final catalog = await CopyService(phone.adb).loadCatalog();
-    final rec = catalog.plan(const CopyRequest(sources: {MediaSourceKind.whatsappReceived}));
-    final names = rec.files.map((f) => f.name).toSet();
-    expect(names, containsAll(['VID-20260126-WA0006.mp4', 'VID-20260126-WA0007.mp4',
-      'VID-20260128-WA0009.mp4', 'VID-20260129-WA0010.mp4']));
-    final sent = catalog.plan(const CopyRequest(sources: {MediaSourceKind.whatsappSent}));
-    expect(sent.files.map((f) => f.name), contains('VID-20260127-WA0008.mp4'));
   });
 
   test('con filtros por fecha los números cambian (varios meses)', () async {

@@ -57,16 +57,38 @@ void main() {
       expect(names(plan), ['lv_0_20260224153045.mp4', 'lv_1111222233334444555_20260506121500.mp4']);
     });
 
-    test('WhatsApp: Recibidas incluye Private; Enviadas va aparte; stickers no se copian', () async {
-      final rec = await scan({MediaSourceKind.whatsappReceived});
-      expect(names(rec), [
-        'IMG-20260121-WA0001.jpg', 'IMG-20260122-WA0002.jpg', 'VID-20260124-WA0004.mp4'
-      ]);
-      expect(rec.leftOut.counts[LeftOutReason.stickers], 3);
-      expect(rec.leftOut.summary, contains('3 stickers de WhatsApp'));
-      final sent = await scan({MediaSourceKind.whatsappSent});
-      expect(names(sent), ['IMG-20260123-WA0003.jpg', 'VID-20260125-WA0005.mp4']);
-      expect(sent.files.every((f) => f.folder == 'WhatsApp - Enviadas'), isTrue);
+    test('WhatsApp: solo los archivos directos de Images y Video', () async {
+      final plan = await scan({MediaSourceKind.whatsapp});
+      expect(names(plan), ['IMG-20260121-WA0001.jpg', 'VID-20260124-WA0004.mp4']);
+      expect(plan.files.every((f) => f.folder == 'WhatsApp - Recibidas'), isTrue);
+    });
+
+    test('WhatsApp: no entra NADA de Private, Sent ni otras carpetas, ni se leen', () async {
+      final phone = FakePhone(adb);
+      const wa = FakePhone.wa;
+      const fuera = [
+        '$wa/WhatsApp Images/Private', '$wa/WhatsApp Images/Sent',
+        '$wa/WhatsApp Video/Private', '$wa/WhatsApp Video/Sent',
+        '$wa/WhatsApp Animated Gifs', '$wa/WhatsApp Animated Gifs/Private',
+        '$wa/WhatsApp Video Notes/202604', '$wa/WhatsApp Documents',
+        '${FakePhone.internal}/WhatsApp/Media/WhatsApp Images',
+      ];
+      for (var i = 0; i < fuera.length; i++) {
+        phone.file(fuera[i], 'IMG-20260301-WA90$i.jpg', 20 + i);
+      }
+      // Todo marcado, incluidas todas las «otras carpetas» que aparezcan.
+      final catalog = await service.loadCatalog();
+      final plan = catalog.plan(CopyRequest(
+          sources: MediaSourceKind.values.toSet(),
+          otherFolders: {for (final o in catalog.others) o.path}));
+      final wrong = plan.files.where((f) => f.remotePath.toLowerCase().contains('whatsapp') &&
+          !CopyService.whatsAppFolders.any((d) => f.remotePath == '$d/${f.name}'));
+      expect(wrong, isEmpty);
+      expect(plan.files.where((f) => f.name.contains('-WA90')), isEmpty);
+      expect(plan.files.any((f) => f.remotePath.contains('/Private/') || f.remotePath.contains('/Sent/')), isFalse);
+      expect(catalog.others.any((o) => o.path.toLowerCase().contains('whatsapp')), isFalse);
+      expect(catalog.summary(const CopyRequest(sources: {}))[MediaSourceKind.whatsapp]!.files, 2);
+      expect(adb.listed.where((d) => d.contains('WhatsApp')).toSet(), CopyService.whatsAppFolders.toSet());
     });
 
     test('Capturas: se reconocen por la carpeta, también las IMG_…', () async {

@@ -47,8 +47,6 @@ String leftOutReasonText(LeftOutReason r) {
       return 'en la papelera de la galería';
     case LeftOutReason.hidden:
       return 'ocultos del sistema';
-    case LeftOutReason.stickers:
-      return 'stickers de WhatsApp';
     case LeftOutReason.notMedia:
       return 'que no son fotos ni vídeos';
   }
@@ -62,10 +60,8 @@ String sourceTitle(MediaSourceKind k) {
       return 'Capturas de pantalla';
     case MediaSourceKind.capcut:
       return 'Vídeos de CapCut';
-    case MediaSourceKind.whatsappReceived:
-      return 'WhatsApp · recibidos';
-    case MediaSourceKind.whatsappSent:
-      return 'WhatsApp · enviados';
+    case MediaSourceKind.whatsapp:
+      return 'WhatsApp';
     case MediaSourceKind.other:
       return 'Otras carpetas';
   }
@@ -79,10 +75,8 @@ String sourceDescription(MediaSourceKind k) {
       return 'Las capturas que has hecho';
     case MediaSourceKind.capcut:
       return 'Si marcas también Cámara, no se repiten';
-    case MediaSourceKind.whatsappReceived:
-      return 'Lo que te han enviado, también los chats privados';
-    case MediaSourceKind.whatsappSent:
-      return 'Lo que has enviado tú';
+    case MediaSourceKind.whatsapp:
+      return 'Fotos y vídeos recibidos que ves en la galería';
     case MediaSourceKind.other:
       return '';
   }

@@ -44,7 +44,7 @@ void main() {
     await settle(tester, vm: h.vm);
     if (extras) {
       await act(tester, h.vm, () {
-        h.vm.toggleSource(MediaSourceKind.whatsappReceived, true);
+        h.vm.toggleSource(MediaSourceKind.whatsapp, true);
         h.vm.toggleSource(MediaSourceKind.screenshots, true);
       });
     }

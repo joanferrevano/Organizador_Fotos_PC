@@ -21,8 +21,12 @@ class CopyService {
   final SafeCopier copier;
 
   static const internalRoot = '/storage/emulated/0';
-  static const _waScoped = '$internalRoot/Android/media/com.whatsapp/WhatsApp/Media';
-  static const _waLegacy = '$internalRoot/WhatsApp/Media';
+  static const _waMedia = '$internalRoot/Android/media/com.whatsapp/WhatsApp/Media';
+
+  /// Las únicas carpetas de WhatsApp que se leen, y solo sus archivos directos.
+  /// Nada de subcarpetas (`Private`, `Sent`): ahí hay fotos que no se ven en la
+  /// galería y que el usuario puede dar por borradas.
+  static const whatsAppFolders = ['$_waMedia/WhatsApp Images', '$_waMedia/WhatsApp Video'];
 
   CopyService(this.adb, {SafeCopier? copier}) : copier = copier ?? SafeCopier(adb);
 
@@ -168,43 +172,8 @@ class CopyService {
       jobs.add(() => read('${v.root}/DCIM/Screenshots', {MediaSourceKind.screenshots}, onSd: v.sd));
       jobs.add(() => read('${v.root}/Pictures/Screenshots', {MediaSourceKind.screenshots}, onSd: v.sd));
     }
-    for (final b in const [_waScoped, _waLegacy]) {
-      for (final d in const [
-        'WhatsApp Images', 'WhatsApp Images/Private',
-        'WhatsApp Video', 'WhatsApp Video/Private',
-        'WhatsApp Animated Gifs', 'WhatsApp Animated Gifs/Private',
-      ]) {
-        jobs.add(() => read('$b/$d', {MediaSourceKind.whatsappReceived}, onSd: false, agnostic: true));
-      }
-      for (final d in const [
-        'WhatsApp Images/Sent', 'WhatsApp Video/Sent', 'WhatsApp Animated Gifs/Sent',
-      ]) {
-        jobs.add(() => read('$b/$d', {MediaSourceKind.whatsappSent}, onSd: false, agnostic: true));
-      }
-      // Notas de vídeo: una carpeta por semana.
-      jobs.add(() async {
-        final weeks = await adb.listDir('$b/WhatsApp Video Notes');
-        for (final w in weeks ?? <RemoteEntry>[]) {
-          if (w.isDirectory) {
-            await read('$b/WhatsApp Video Notes/${w.name}', {MediaSourceKind.whatsappReceived},
-                onSd: false, agnostic: true);
-          } else {
-            ingest([w], {MediaSourceKind.whatsappReceived},
-                onSd: false, agnostic: true, dir: '$b/WhatsApp Video Notes');
-          }
-        }
-      });
-      for (final d in const ['WhatsApp Stickers', 'WhatsApp Backup Excluded Stickers']) {
-        jobs.add(() async {
-          for (final e in await adb.listDir('$b/$d') ?? <RemoteEntry>[]) {
-            if (!e.isDirectory && !e.name.startsWith('.')) {
-              left.add(CatalogLeftOut(LeftOutReason.stickers, e.name,
-                  {MediaSourceKind.whatsappReceived, MediaSourceKind.whatsappSent},
-                  volumeAgnostic: true));
-            }
-          }
-        });
-      }
+    for (final dir in whatsAppFolders) {
+      jobs.add(() => read(dir, {MediaSourceKind.whatsapp}, onSd: false, agnostic: true));
     }
     final others = <OtherFolder>[];
     jobs.add(() async {

@@ -31,10 +31,12 @@ class FakeAdb implements AdbClient {
   /// Si no es null, listDir espera a que termine (para ver el estado «analizando»).
   Future<void>? listGate;
   int listCalls = 0;
+  final List<String> listed = [];
 
   @override
   Future<List<RemoteEntry>?> listDir(String path) async {
     listCalls++;
+    listed.add(path);
     if (listGate != null) await listGate;
     return dirs[path];
   }

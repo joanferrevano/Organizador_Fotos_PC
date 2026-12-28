@@ -18,7 +18,7 @@ import '../support/ui_harness.dart';
 const _labels = {
   MediaSourceKind.camera: 'Cámara',
   MediaSourceKind.screenshots: 'Capturas de pantalla',
-  MediaSourceKind.whatsappReceived: 'WhatsApp · recibidos',
+  MediaSourceKind.whatsapp: 'WhatsApp',
 };
 
 void main() {
@@ -67,6 +67,19 @@ void main() {
     return true;
   }
 
+  /// Un día de [source] con entre [min] y [max] archivos (el más pequeño).
+  DateTime? smallDay(MediaSourceKind source, int min, int max) {
+    final counts = <DateTime, int>{};
+    for (final f in vm.catalog!.plan(CopyRequest(sources: {source})).files) {
+      if (!f.date.hasDate) continue;
+      final k = DateTime(f.date.date!.year, f.date.date!.month, f.date.date!.day);
+      counts[k] = (counts[k] ?? 0) + 1;
+    }
+    final c = counts.entries.where((e) => e.value >= min && e.value <= max).toList()
+      ..sort((a, b) => a.value.compareTo(b.value));
+    return c.isEmpty ? null : c.first.key;
+  }
+
   /// Un mes de [source] con entre [min] y [max] archivos (el más pequeño).
   (int, int)? month(MediaSourceKind source, int min, int max) {
     final counts = <(int, int), int>{};
@@ -108,12 +121,15 @@ void main() {
       markTestSkipped('No hay móvil conectado y autorizado.');
       return;
     }
-    final ym = month(MediaSourceKind.whatsappReceived, 5, 40);
-    expect(ym, isNotNull, reason: 'no hay un mes pequeño de WhatsApp para la prueba');
-    await onlySource(tester, 'WhatsApp · recibidos', MediaSourceKind.whatsappReceived);
-    await chooseMonth(tester, ym!.$1, ym.$2);
+    final day = smallDay(MediaSourceKind.whatsapp, 5, 40);
+    expect(day, isNotNull, reason: 'no hay un día pequeño de WhatsApp para la prueba');
+    await onlySource(tester, 'WhatsApp', MediaSourceKind.whatsapp);
+    await tester.tap(find.text('Un día'));
+    await tester.pump();
+    vm.setDay(day!);
+    await tester.pump();
     final plan = vm.preview!;
-    stdout.writeln('PANTALLA: mes ${ym.$1}-${ym.$2} (WhatsApp recibidos): ${plan.files.length} archivos, ${plan.totalBytes} B; botón: ${vm.copyLabel}');
+    stdout.writeln('PANTALLA: día ${day.year}-${day.month}-${day.day} (WhatsApp): ${plan.files.length} archivos, ${plan.totalBytes} B; botón: ${vm.copyLabel}');
     expect(find.textContaining('Copiar ${plan.files.length}'), findsWidgets);
 
     await tester.tap(find.widgetWithText(FilledButton, vm.copyLabel));

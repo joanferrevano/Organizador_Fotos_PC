@@ -16,7 +16,7 @@ void main() {
   tearDownAll(() => cleanUiTemps(last: true));
   setUpAll(() async => loadRealFont());
 
-  testWidgets('listo: el botón dice qué copia y cambia al marcar «enviados»', (tester) async {
+  testWidgets('listo: el botón dice qué copia y cambia al marcar «WhatsApp»', (tester) async {
     final h = makeVm(FakePhone.showcase().adb, destination: _dest);
     await pumpApp(tester, h.vm, size: const Size(1100, 800));
     await tester.runAsync(() => h.vm.init());
@@ -24,10 +24,11 @@ void main() {
     expect(find.text('Móvil conectado'), findsOneWidget);
     expect(find.text('Copiar 425 archivos · 8,5 GB'), findsOneWidget);
 
-    await tester.tap(find.text('WhatsApp · enviados'));
+    await tester.tap(find.text('WhatsApp'));
     await settle(tester, vm: h.vm);
-    expect(find.text('Copiar 545 archivos · 8,5 GB'), findsOneWidget);
-    expect(find.text('120 archivos · 17,2 MB'), findsOneWidget);
+    expect(find.textContaining('Copiar 875'), findsOneWidget);
+    expect(find.text('Fotos y vídeos recibidos que ves en la galería'), findsOneWidget);
+    expect(find.textContaining('enviados'), findsNothing);
   });
 
   testWidgets('sin móvil: solo los 3 pasos, sin formulario ni botón Copiar', (tester) async {

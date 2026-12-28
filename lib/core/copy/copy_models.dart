@@ -2,7 +2,7 @@ import '../media/media_date.dart';
 import '../media/media_types.dart';
 
 /// De dónde se copia. Cada archivo pertenece a UN solo origen.
-enum MediaSourceKind { camera, screenshots, capcut, whatsappReceived, whatsappSent, other }
+enum MediaSourceKind { camera, screenshots, capcut, whatsapp, other }
 
 enum VolumeScope { all, internal, sd }
 
@@ -11,7 +11,7 @@ enum VolumeScope { all, internal, sd }
 enum StopReason { diskFull, destinationMissing, noPermission }
 
 /// Por qué un archivo se deja fuera (y se avisa en el resumen).
-enum LeftOutReason { trashed, hidden, stickers, notMedia }
+enum LeftOutReason { trashed, hidden, notMedia }
 
 extension LeftOutReasonText on LeftOutReason {
   String get text {
@@ -20,8 +20,6 @@ extension LeftOutReasonText on LeftOutReason {
         return 'de la papelera de la galería (.trashed-…)';
       case LeftOutReason.hidden:
         return 'ocultos';
-      case LeftOutReason.stickers:
-        return 'stickers de WhatsApp';
       case LeftOutReason.notMedia:
         return 'que no son fotos ni vídeos';
     }
@@ -99,7 +97,7 @@ class LeftOut {
 
   int get total => counts.values.fold(0, (a, b) => a + b);
 
-  /// "624 de la papelera de la galería (.trashed-…), 3591 stickers de WhatsApp"
+  /// "624 de la papelera de la galería (.trashed-…), 9 ocultos"
   String get summary => [
         for (final r in LeftOutReason.values)
           if ((counts[r] ?? 0) > 0) '${counts[r]} ${r.text}'

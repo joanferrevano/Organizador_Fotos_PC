@@ -7,7 +7,7 @@ Copia las fotos y vídeos de tu móvil Android al ordenador por cable USB y los 
 ## Qué hace de verdad
 
 - Lee el móvil **una sola vez** al conectarlo (unos 6 s con 23.000 archivos). Después, marcar casillas o cambiar fechas es instantáneo: el filtrado se hace en memoria.
-- Copia de estos orígenes: **Cámara**, **Capturas de pantalla**, **Vídeos de CapCut**, **WhatsApp recibidos** (también GIFs y notas de vídeo), **WhatsApp enviados** y **Otras carpetas** con fotos o vídeos (álbumes, Descargas…). Funciona con la memoria interna y con la tarjeta SD.
+- Copia de estos orígenes: **Cámara**, **Capturas de pantalla**, **Vídeos de CapCut**, **WhatsApp** (solo las fotos y vídeos recibidos que ves en la galería) y **Otras carpetas** con fotos o vídeos (álbumes, Descargas…). Funciona con la memoria interna y con la tarjeta SD.
 - Filtra por **todo**, **hoy**, **un año**, **un mes** o **un día**, y por fotos o vídeos, o por memoria interna o tarjeta SD.
 - Guarda en la carpeta que elijas, como `Cámara / 2026 / 03 - Marzo / archivo.jpg`. Los archivos sin fecha van a `Sin fecha`.
 - Antes de copiar dice cuántos archivos son, cuánto ocupan y cuánto espacio queda. Durante la copia enseña el progreso por tamaño, el tiempo restante aproximado y el archivo actual.
@@ -20,7 +20,8 @@ Copia las fotos y vídeos de tu móvil Android al ordenador por cable USB y los 
 
 - **No toca el móvil**: solo lee. No borra, mueve, renombra ni escribe nada en él.
 - **No borra ni sobrescribe nada en el PC.** Si ya existe un archivo con el mismo nombre y distinto contenido, guarda los dos (`foto (2).jpg`).
-- No copia stickers de WhatsApp, la papelera de la galería (`.trashed-…`), archivos ocultos ni miniaturas, y lo avisa en pantalla.
+- De WhatsApp solo lee lo que está directamente en `WhatsApp Images` y `WhatsApp Video` (`Android/media/com.whatsapp/WhatsApp/Media`). No entra en `Private` ni en `Sent`, ni copia GIFs, notas de vídeo, stickers o documentos.
+- No copia la papelera de la galería (`.trashed-…`), archivos ocultos ni miniaturas, y lo avisa en pantalla.
 
 ## Cómo se usa
 

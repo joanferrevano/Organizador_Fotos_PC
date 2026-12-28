@@ -1,4 +1,4 @@
-// Prueba REAL: copia un mes pequeño completo a una carpeta temporal y lo
+// Prueba REAL: copia un día pequeño completo a una carpeta temporal y lo
 // compara con el listado del móvil; después repite y no debe copiar nada.
 // Solo LEE del móvil. Se salta sola si no hay móvil conectado y autorizado.
 import 'dart:io';
@@ -10,7 +10,7 @@ import 'package:photo_organizer_pc/core/copy/copy_service.dart';
 import 'package:photo_organizer_pc/core/media/media_date.dart';
 
 void main() {
-  test('copia un mes pequeño completo y repetirla no copia nada nuevo', () async {
+  test('copia un día pequeño completo y repetirla no copia nada nuevo', () async {
     if (Platform.environment['SKIP_PHONE_TESTS'] != null) {
       markTestSkipped('SKIP_PHONE_TESTS');
       return;
@@ -25,17 +25,17 @@ void main() {
       MediaSourceKind.camera,
       MediaSourceKind.capcut,
       MediaSourceKind.screenshots,
-      MediaSourceKind.whatsappReceived,
+      MediaSourceKind.whatsapp,
     };
 
-    // 1. Listado de todo y elección de un mes pequeño (10..120 archivos) con
+    // 1. Listado de todo y elección de un día pequeño (10..120 archivos) con
     //    el mayor número posible de orígenes distintos.
     final all = await service.scan(const CopyRequest(sources: sources));
-    final counts = <(int, int), int>{};
-    final kinds = <(int, int), Set<MediaSourceKind>>{};
+    final counts = <DateTime, int>{};
+    final kinds = <DateTime, Set<MediaSourceKind>>{};
     for (final f in all.files) {
       if (!f.date.hasDate) continue;
-      final k = (f.date.date!.year, f.date.date!.month);
+      final k = DateTime(f.date.date!.year, f.date.date!.month, f.date.date!.day);
       counts[k] = (counts[k] ?? 0) + 1;
       (kinds[k] ??= {}).add(f.source);
     }
@@ -45,17 +45,17 @@ void main() {
         return c != 0 ? c : a.value.compareTo(b.value);
       });
     if (candidates.isEmpty) {
-      markTestSkipped('No hay ningún mes con entre 10 y 120 archivos.');
+      markTestSkipped('No hay ningún día con entre 10 y 120 archivos.');
       return;
     }
-    final (year, month) = candidates.first.key;
+    final day = candidates.first.key;
 
-    // 2. Escaneo del mes (sin copiar): número de archivos y tamaño.
+    // 2. Escaneo del día (sin copiar): número de archivos y tamaño.
     final plan = await service.scan(CopyRequest(
-        sources: sources, dateFilter: DateFilter.month(year, month)));
-    stdout.writeln('MES $year-$month: ${plan.files.length} archivos, ${plan.totalBytes} bytes '
+        sources: sources, dateFilter: DateFilter.day(day.year, day.month, day.day)));
+    stdout.writeln('DÍA ${day.year}-${day.month}-${day.day}: ${plan.files.length} archivos, ${plan.totalBytes} bytes '
         '(${plan.countOf(MediaSourceKind.camera)} cámara, ${plan.countOf(MediaSourceKind.capcut)} CapCut, '
-        '${plan.countOf(MediaSourceKind.screenshots)} capturas, ${plan.countOf(MediaSourceKind.whatsappReceived)} WhatsApp)');
+        '${plan.countOf(MediaSourceKind.screenshots)} capturas, ${plan.countOf(MediaSourceKind.whatsapp)} WhatsApp)');
     expect(plan.files.length, candidates.first.value);
     expect({...plan.files.map((f) => f.remotePath)}.length, plan.files.length);
 

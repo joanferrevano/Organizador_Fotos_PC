@@ -10,8 +10,7 @@ const _order = [
   MediaSourceKind.camera,
   MediaSourceKind.screenshots,
   MediaSourceKind.capcut,
-  MediaSourceKind.whatsappReceived,
-  MediaSourceKind.whatsappSent,
+  MediaSourceKind.whatsapp,
 ];
 
 /// «Qué copiar»: cada origen con lo que hay (esté marcado o no) y,

@@ -42,22 +42,22 @@ void main() {
   }
 
   group('qué se ofrece y con qué valores', () {
-    test('al abrir: solo Cámara marcada; Enviadas y Otras carpetas desmarcadas', () async {
+    test('al abrir: solo Cámara marcada; WhatsApp y Otras carpetas desmarcadas', () async {
       final vm = await started();
       expect(vm.selected, {MediaSourceKind.camera});
       expect(vm.otherSelected, isEmpty);
       expect(vm.others.length, 3, reason: 'se detectan y se muestran con sus recuentos');
       expect(vm.others.map((o) => o.files).toSet(), {35, 25, 50});
-      expect(vm.preview!.countOf(MediaSourceKind.whatsappSent), 0);
+      expect(vm.preview!.countOf(MediaSourceKind.whatsapp), 0);
       expect(vm.preview!.countOf(MediaSourceKind.other), 0);
     });
 
-    test('marcar «WhatsApp enviados» añade esos archivos', () async {
+    test('marcar «WhatsApp» añade solo lo recibido (nada de Sent)', () async {
       final vm = await started();
       final before = vm.preview!.files.length;
-      vm.toggleSource(MediaSourceKind.whatsappSent, true);
-      expect(vm.preview!.countOf(MediaSourceKind.whatsappSent), 120);
-      expect(vm.preview!.files.length, before + 120);
+      vm.toggleSource(MediaSourceKind.whatsapp, true);
+      expect(vm.preview!.countOf(MediaSourceKind.whatsapp), 450);
+      expect(vm.preview!.files.length, before + 450);
     });
 
     test('marcar una carpeta de «Otras carpetas» la añade al plan', () async {
@@ -124,11 +124,11 @@ void main() {
     test('cambios seguidos: manda el último, no uno antiguo', () async {
       final vm = await started();
       vm.toggleSource(MediaSourceKind.screenshots, true);
-      vm.toggleSource(MediaSourceKind.whatsappReceived, true);
+      vm.toggleSource(MediaSourceKind.whatsapp, true);
       vm.toggleSource(MediaSourceKind.screenshots, false);
       await idle(vm);
       expect(vm.preview!.countOf(MediaSourceKind.screenshots), 0);
-      expect(vm.preview!.countOf(MediaSourceKind.whatsappReceived), 450);
+      expect(vm.preview!.countOf(MediaSourceKind.whatsapp), 450);
     });
   });
 

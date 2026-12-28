@@ -34,7 +34,7 @@ class CatalogFile {
   });
 }
 
-/// Algo que no se copia (papelera, ocultos, stickers…), para poder avisar.
+/// Algo que no se copia (papelera, ocultos…), para poder avisar.
 class CatalogLeftOut {
   final LeftOutReason reason;
   final String name;
@@ -75,8 +75,7 @@ class MediaCatalog {
     MediaSourceKind.capcut,
     MediaSourceKind.camera,
     MediaSourceKind.screenshots,
-    MediaSourceKind.whatsappReceived,
-    MediaSourceKind.whatsappSent,
+    MediaSourceKind.whatsapp,
     MediaSourceKind.other,
   ];
 
@@ -84,8 +83,8 @@ class MediaCatalog {
     MediaSourceKind.camera: 'Cámara',
     MediaSourceKind.screenshots: 'Capturas',
     MediaSourceKind.capcut: 'CapCut',
-    MediaSourceKind.whatsappReceived: 'WhatsApp - Recibidas',
-    MediaSourceKind.whatsappSent: 'WhatsApp - Enviadas',
+    // El nombre de siempre, para reconocer lo ya copiado y no repetirlo.
+    MediaSourceKind.whatsapp: 'WhatsApp - Recibidas',
     MediaSourceKind.other: 'Otras carpetas',
   };
 

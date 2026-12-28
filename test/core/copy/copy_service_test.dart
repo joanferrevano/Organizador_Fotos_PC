@@ -54,7 +54,7 @@ void main() {
 
     test('solo CapCut: únicamente los lv_ de DCIM/Camera', () async {
       final plan = await scan({MediaSourceKind.capcut});
-      expect(names(plan), ['lv_0_20260224111113.mp4', 'lv_7635622004971949330_20260506180931.mp4']);
+      expect(names(plan), ['lv_0_20260224153045.mp4', 'lv_1111222233334444555_20260506121500.mp4']);
     });
 
     test('WhatsApp: Recibidas incluye Private; Enviadas va aparte; stickers no se copian', () async {
@@ -76,10 +76,33 @@ void main() {
 
     test('los lv_ salen al filtrar por día, mes y año', () async {
       Future<List<String>> lv(DateFilter f) async => names(await scan({MediaSourceKind.capcut}, f: f));
-      expect(await lv(const DateFilter.day(2026, 2, 24)), ['lv_0_20260224111113.mp4']);
-      expect(await lv(const DateFilter.month(2026, 5)), ['lv_7635622004971949330_20260506180931.mp4']);
+      expect(await lv(const DateFilter.day(2026, 2, 24)), ['lv_0_20260224153045.mp4']);
+      expect(await lv(const DateFilter.month(2026, 5)), ['lv_1111222233334444555_20260506121500.mp4']);
       expect((await lv(const DateFilter.year(2026))).length, 2);
       expect(await lv(const DateFilter.day(2026, 2, 25)), isEmpty);
+    });
+
+    test('la tarjeta SD se encuentra por /storage, sea cual sea su ID', () async {
+      final otro = FakeAdb()..volumes = ['WXYZ-9876'];
+      FakePhone(otro).file('/storage/WXYZ-9876/DCIM/Camera', 'IMG_20260301_101010.jpg', 10);
+      final plan = await CopyService(otro).scan(const CopyRequest(sources: {MediaSourceKind.camera}));
+      expect(names(plan), ['IMG_20260301_101010.jpg']);
+      expect(plan.files.single.remotePath, '/storage/WXYZ-9876/DCIM/Camera/IMG_20260301_101010.jpg');
+      // Sin tarjeta, solo se mira la memoria interna.
+      final sinSd = await CopyService(FakeAdb()..volumes = []).scan(
+          const CopyRequest(sources: {MediaSourceKind.camera}, volume: VolumeScope.all));
+      expect(sinSd.files, isEmpty);
+    });
+
+    test('por día: si el nombre no trae fecha, vale la de modificación', () async {
+      const cam = '${FakePhone.internal}/DCIM/Camera';
+      FakePhone(adb).file(cam, 'ab12cd34.png', 9, modified: DateTime(2026, 2, 24, 8));
+      final plan = await scan({MediaSourceKind.camera}, f: const DateFilter.day(2026, 2, 24));
+      expect(names(plan), contains('ab12cd34.png'));
+      expect(plan.files.firstWhere((f) => f.name == 'ab12cd34.png').date.source,
+          DateSource.modified);
+      final otro = await scan({MediaSourceKind.camera}, f: const DateFilter.day(2026, 2, 25));
+      expect(names(otro), isNot(contains('ab12cd34.png')));
     });
 
     test('con filtro de fecha, los "Sin fecha" no se pierden en silencio: se cuentan', () async {
@@ -93,8 +116,8 @@ void main() {
     test('solo imágenes / solo vídeos', () async {
       final plan = await service.scan(const CopyRequest(
           sources: {MediaSourceKind.camera}, type: MediaTypeFilter.videos));
-      expect(names(plan), ['VID_20260221_030000.mp4', 'lv_0_20260224111113.mp4',
-        'lv_7635622004971949330_20260506180931.mp4']);
+      expect(names(plan), ['VID_20260221_030000.mp4', 'lv_0_20260224153045.mp4',
+        'lv_1111222233334444555_20260506121500.mp4']);
     });
 
     test('móvil sin autorizar: error claro, no escanea', () async {
@@ -108,7 +131,7 @@ void main() {
     test('se detectan en interno y SD con su número de archivos', () async {
       final found = await service.discoverOtherFolders();
       final byLabel = {for (final f in found) '${f.volumeLabel}|${f.label}': f};
-      expect(byLabel['Memoria interna|DCIM - The Weeknd Concierto']!.files, 2);
+      expect(byLabel['Memoria interna|DCIM - Concierto de prueba']!.files, 2);
       expect(byLabel['Memoria interna|Download']!.files, 1, reason: 'el PDF no cuenta');
       expect(byLabel['Tarjeta SD|Pictures - Album']!.files, 1);
       // Ni Cámara, ni Capturas, ni las carpetas de apps.
@@ -124,14 +147,14 @@ void main() {
 
     test('elegidas: van a "Otras carpetas/<álbum>" y por fecha de modificación', () async {
       final plan = await scan({MediaSourceKind.other},
-          other: {'${FakePhone.internal}/DCIM/The Weeknd Concierto'});
+          other: {'${FakePhone.internal}/DCIM/Concierto de prueba'});
       expect(plan.files.length, 2);
-      expect(plan.files.first.folder, 'Otras carpetas/DCIM - The Weeknd Concierto');
+      expect(plan.files.first.folder, 'Otras carpetas/DCIM - Concierto de prueba');
       expect(plan.files.first.date.source, DateSource.modified);
       final r = await service.run(plan, dest.path);
       expect(r.copied, 2);
-      expect(File(p.join(dest.path, 'Otras carpetas', 'DCIM - The Weeknd Concierto',
-              '2026', '08 - Agosto', 'IMG_1575.JPG')).existsSync(), isTrue);
+      expect(File(p.join(dest.path, 'Otras carpetas', 'DCIM - Concierto de prueba',
+              '2026', '08 - Agosto', 'IMG_0101.JPG')).existsSync(), isTrue);
     });
   });
 
@@ -149,8 +172,8 @@ void main() {
       for (final rel in [
         ['Cámara', '2026', '02 - Febrero', 'IMG_20260221_024644.jpg'],
         ['Cámara', '2026', '02 - Febrero', 'IMG_20260222_100000.jpg'],
-        ['CapCut', '2026', '02 - Febrero', 'lv_0_20260224111113.mp4'],
-        ['CapCut', '2026', '05 - Mayo', 'lv_7635622004971949330_20260506180931.mp4'],
+        ['CapCut', '2026', '02 - Febrero', 'lv_0_20260224153045.mp4'],
+        ['CapCut', '2026', '05 - Mayo', 'lv_1111222233334444555_20260506121500.mp4'],
         ['Cámara', 'Sin fecha', 'sin_fecha.jpg'],
       ]) {
         expect(File(p.joinAll([dest.path, ...rel])).existsSync(), isTrue, reason: rel.join('/'));

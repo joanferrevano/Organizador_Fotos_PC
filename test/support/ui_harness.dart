@@ -48,6 +48,34 @@ class Harness {
   Harness(this.vm, this.tmp);
 }
 
+final List<Directory> _acabadas = [];
+WidgetTester? _tester;
+
+bool _borrar(Directory d) {
+  try {
+    if (d.existsSync()) d.deleteSync(recursive: true);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/// Borra las carpetas temporales de las pruebas que ya han terminado. Se llama
+/// al empezar cada prueba y, en cada archivo de pruebas, en `tearDownAll`
+/// (con `last: true`, que reintenta hasta que un guardado de ajustes que acabe
+/// tarde suelte la carpeta). Se recuerdan todas hasta el final porque ese
+/// guardado puede volver a crearla.
+Future<void> cleanUiTemps({bool last = false}) async {
+  for (var i = 0; i < (last ? 20 : 1); i++) {
+    final todoBorrado = _acabadas.map(_borrar).toList().every((ok) => ok);
+    if (todoBorrado) break;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+  if (last) {
+    _acabadas.clear();
+  }
+}
+
 /// ViewModel con móvil simulado, sin temporizadores ni selector real.
 Harness makeVm(
   FakeAdb adb, {
@@ -61,11 +89,25 @@ Harness makeVm(
   DateTime? now,
 }) {
   final tmp = Directory.systemTemp.createTempSync('ui_');
-  addTearDown(() {
-    try {
-      tmp.deleteSync(recursive: true);
-    } catch (_) {}
+  // Se borra al acabar la prueba y se vuelve a barrer después: un guardado de
+  // ajustes que siga en marcha puede volver a crear la carpeta.
+  addTearDown(() async {
+    _acabadas.add(tmp);
+    final t = _tester;
+    _tester = null;
+    if (t == null) {
+      _borrar(tmp);
+      return;
+    }
+    // En Windows la carpeta sigue bloqueada mientras una lectura de ajustes
+    // empezada por la pantalla no acaba (cada paso necesita un turno del
+    // bucle real y otro del falso): se alternan hasta que se suelta.
+    for (var i = 0; i < 40 && !_borrar(tmp); i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 20));
+    }
   });
+  unawaited(cleanUiTemps());
   final file = File(p.join(tmp.path, 'settings.json'));
   if (destination != null) {
     file.writeAsStringSync('{"destination": ${_json(destination)}}');
@@ -96,6 +138,7 @@ Future<void> pumpApp(
   ThemeMode mode = ThemeMode.light,
   double textScale = 1,
 }) async {
+  _tester = tester;
   vm.themeMode = mode;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -108,6 +151,13 @@ Future<void> pumpApp(
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
+  // Lecturas o guardados de ajustes que sigan abiertos tienen la carpeta
+  // temporal bloqueada en Windows: se dejan acabar (con tiempo real) antes de
+  // que otra función de la prueba la borre.
+  addTearDown(() async {
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+  });
   await tester.pumpWidget(
     ChangeNotifierProvider<HomeViewModel>.value(
       value: vm,

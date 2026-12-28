@@ -37,8 +37,8 @@ class FakePhone {
     const cam = '$internal/DCIM/Camera';
     p.file(cam, 'IMG_20260221_024644.jpg', 100);
     p.file(cam, 'VID_20260221_030000.mp4', 200);
-    p.file(cam, 'lv_0_20260224111113.mp4', 300);
-    p.file(cam, 'lv_7635622004971949330_20260506180931.mp4', 400);
+    p.file(cam, 'lv_0_20260224153045.mp4', 300);
+    p.file(cam, 'lv_1111222233334444555_20260506121500.mp4', 400);
     p.file(cam, 'sin_fecha.jpg', 50, modified: DateTime(1990));
     p.file(cam, '.trashed-1-IMG_20260101_000000.jpg', 10);
     p.file(cam, 'notas.txt', 5);
@@ -55,8 +55,8 @@ class FakePhone {
       p.file('$wa/WhatsApp Stickers', 'sticker$i.webp', 4);
     }
     final aug = DateTime(2026, 8, 28, 17, 49);
-    p.file('$internal/DCIM/The Weeknd Concierto', 'IMG_1575.JPG', 80, modified: aug);
-    p.file('$internal/DCIM/The Weeknd Concierto', 'IMG_1576.JPG', 81, modified: aug);
+    p.file('$internal/DCIM/Concierto de prueba', 'IMG_0101.JPG', 80, modified: aug);
+    p.file('$internal/DCIM/Concierto de prueba', 'IMG_0102.JPG', 81, modified: aug);
     p.file('$internal/Download', 'cartel.jpg', 30, modified: aug);
     p.file('$internal/Download', 'factura.pdf', 30);
     p.file('$sd/Pictures/Album', 'a.png', 22, modified: aug);

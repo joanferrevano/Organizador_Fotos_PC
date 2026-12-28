@@ -39,6 +39,7 @@ class _Pause {
 }
 
 void main() {
+  tearDownAll(() => cleanUiTemps(last: true));
   late Directory out;
   late FakeAdb adb;
 

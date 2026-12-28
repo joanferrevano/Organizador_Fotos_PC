@@ -21,6 +21,7 @@ Future<void> idle(HomeViewModel vm) async {
 }
 
 void main() {
+  tearDownAll(() => cleanUiTemps(last: true));
   const dest = r'D:\Copias de ejemplo';
   late Harness h;
   late FakeAdb adb;

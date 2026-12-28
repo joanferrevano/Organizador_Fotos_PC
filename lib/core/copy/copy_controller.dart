@@ -48,7 +48,6 @@ class CopyController extends ChangeNotifier {
   String? errorMessage;
   String? errorDetail;
   String? successMessage;
-  final List<String> logs = [];
 
   CancelToken? _cancel;
   final Stopwatch _clock = Stopwatch();
@@ -152,7 +151,6 @@ class CopyController extends ChangeNotifier {
     notifyListeners();
     try {
       plan = await service.scan(request);
-      _log('Encontrados ${plan!.files.length} archivos (${plan!.totalBytes} bytes).');
       return plan;
     } on DeviceNotReady catch (e) {
       device = DeviceInfo(e.status);
@@ -230,7 +228,6 @@ class CopyController extends ChangeNotifier {
         notifyListeners();
       });
       report = r;
-      _finish(r);
     } catch (e) {
       _error('La copia se ha detenido por un error inesperado.', '$e');
     } finally {
@@ -269,15 +266,6 @@ class CopyController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _finish(CopyReport r) {
-    // El resultado se enseña en su propio panel (report); aquí solo queda el
-    // registro técnico.
-    _log('Copiados ${r.copied}, ya existentes ${r.skipped}, fallidos '
-        '${r.failed.length}, pendientes ${r.pending}'
-        '${r.cancelled ? ' (cancelada)' : ''}${r.deviceLost ? ' (móvil desconectado)' : ''}'
-        '${r.stopReason != null ? ' (${r.stopReason!.name})' : ''}.');
-  }
-
   // ------------------------------------------------------------- mensajes
 
   void clearMessages() {
@@ -289,19 +277,6 @@ class CopyController extends ChangeNotifier {
   void _error(String message, [String? detail]) {
     errorMessage = message;
     errorDetail = detail;
-    _log('Error: $message${detail == null ? '' : ' ($detail)'}');
-    notifyListeners();
-  }
-
-  void _log(String message) {
-    final n = DateTime.now();
-    String two(int v) => v.toString().padLeft(2, '0');
-    logs.add('[${two(n.hour)}:${two(n.minute)}:${two(n.second)}] $message');
-    if (logs.length > 200) logs.removeAt(0);
-  }
-
-  void clearLogs() {
-    logs.clear();
     notifyListeners();
   }
 

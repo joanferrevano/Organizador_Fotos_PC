@@ -2,7 +2,7 @@ import 'adb_client.dart';
 
 /// Lee la salida de `ls -l` del móvil (toybox/toolbox de Android).
 ///
-/// Ejemplo: `-rw-rw---- 1 u0_a252 media_rw 2212614 2026-05-28 13:19 IMG 1.jpg`
+/// Ejemplo: `-rw-rw---- 1 u0_a123 media_rw 1234567 2026-05-28 13:19 IMG 1.jpg`
 /// Admite nombres con espacios y la variante sin número de enlaces.
 List<RemoteEntry> parseLsLong(String output) {
   final entries = <RemoteEntry>[];

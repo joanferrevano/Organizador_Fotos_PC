@@ -2,9 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
-
-import '../copy/safe_copier.dart';
 import 'adb_client.dart';
 import 'adb_locator.dart';
 import 'ls_parser.dart';
@@ -20,8 +17,8 @@ typedef ProcessStarter = Future<Process> Function(
 /// Reglas que no hay que perder (costaron encontrarlas):
 ///  * Las rutas con espacios (`WhatsApp Images`, `WhatsApp Video`) viajan
 ///    como UN solo argumento entre comillas simples (`shellQuote`).
-///  * `checkDirectoryExists` mira el listado de la carpeta padre y busca el
-///    nombre: `test -d ... && echo` fallaba con esas rutas.
+///  * Para saber si una carpeta existe se mira el listado (`listDir` devuelve
+///    null si falla): `test -d ... && echo` fallaba con esas rutas.
 ///  * adb se localiza y su servidor se arranca UNA sola vez.
 class ADBService implements AdbClient {
   final String? _fixedAdbPath;
@@ -157,8 +154,6 @@ class ADBService implements AdbClient {
     return const DeviceInfo(DeviceStatus.noDevice);
   }
 
-  Future<bool> isDeviceConnected() async => (await deviceInfo()).isReady;
-
   // ---------------------------------------------------------- listados
 
   @override
@@ -181,48 +176,6 @@ class ADBService implements AdbClient {
     } catch (_) {
       return null;
     }
-  }
-
-  /// Nombres de las subcarpetas de [directoryPath] (vacío si falla).
-  Future<List<String>> listDirectories(String directoryPath) async {
-    final entries = await listDir(directoryPath) ?? [];
-    return [
-      for (final e in entries)
-        if (e.isDirectory) e.name
-    ];
-  }
-
-  /// Nombres de los archivos de [directoryPath] (vacío si falla).
-  Future<List<String>> listFiles(String directoryPath) async {
-    final entries = await listDir(directoryPath) ?? [];
-    return [
-      for (final e in entries)
-        if (!e.isDirectory) e.name
-    ];
-  }
-
-  /// Se mira el listado de la carpeta padre y se busca el nombre.
-  Future<bool> checkDirectoryExists(String directoryPath) async {
-    final trimmed = directoryPath.endsWith('/') && directoryPath.length > 1
-        ? directoryPath.substring(0, directoryPath.length - 1)
-        : directoryPath;
-    final cut = trimmed.lastIndexOf('/');
-    if (cut < 0) return false;
-    final parent = cut == 0 ? '/' : trimmed.substring(0, cut);
-    final name = trimmed.substring(cut + 1);
-    if (name.isEmpty) return true;
-    final entries = await listDir(parent);
-    if (entries == null) return false;
-    return entries.any((e) => e.isDirectory && e.name == name);
-  }
-
-  /// Primera tarjeta SD que tenga `DCIM/Camera`, sin ningún ID escrito.
-  Future<String?> detectSDCameraPath() async {
-    for (final volume in await storageVolumes()) {
-      final path = '/storage/$volume/DCIM/Camera';
-      if (await checkDirectoryExists(path)) return path;
-    }
-    return null;
   }
 
   // ----------------------------------------------------------- copia
@@ -268,30 +221,5 @@ class ADBService implements AdbClient {
       return PullResult(ok: false, error: stderr.isNotEmpty ? stderr : stdout);
     }
     return const PullResult(ok: true);
-  }
-
-  /// Copia un archivo con [SafeCopier] (temporal, tamaño, sin sobrescribir).
-  /// Devuelve la ruta final; lanza [AdbException] si falla.
-  Future<String> pullFile(String remotePath, String localPath,
-      {bool preserveMetadata = true}) async {
-    final stat = await remoteStat(remotePath);
-    if (stat == null) {
-      throw AdbException('El archivo ya no está en el móvil.', remotePath);
-    }
-    final outcome = await SafeCopier(this).copyFile(
-      remotePath: remotePath,
-      remoteSize: stat.size,
-      remoteModified: stat.modified,
-      destDir: p.dirname(localPath),
-      name: p.basename(localPath),
-    );
-    switch (outcome.kind) {
-      case CopyKind.copied:
-      case CopyKind.skipped:
-        return outcome.path!;
-      case CopyKind.failed:
-      case CopyKind.cancelled:
-        throw AdbException(outcome.message ?? 'No se pudo copiar.', outcome.detail);
-    }
   }
 }

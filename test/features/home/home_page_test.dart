@@ -13,6 +13,7 @@ import '../../support/ui_harness.dart';
 const _dest = r'D:\Copias de ejemplo';
 
 void main() {
+  tearDownAll(() => cleanUiTemps(last: true));
   setUpAll(() async => loadRealFont());
 
   testWidgets('listo: el botón dice qué copia y cambia al marcar «enviados»', (tester) async {

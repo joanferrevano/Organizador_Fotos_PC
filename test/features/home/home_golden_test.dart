@@ -22,6 +22,7 @@ const small = Size(480, 1500); // estrecha (alta para ver todo)
 const qhd = Size(2560, 1440);
 
 void main() {
+  tearDownAll(() => cleanUiTemps(last: true));
   var hasFont = false;
   setUpAll(() async => hasFont = await loadRealFont());
 

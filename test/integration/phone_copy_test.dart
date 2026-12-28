@@ -33,18 +33,28 @@ void main() {
   });
   tearDown(() => dest.deleteSync(recursive: true));
 
-  /// Devuelve la entrada del móvil o null (y marca la prueba como saltada).
-  Future<RemoteEntry?> find(String dir, String name) async {
+  /// Primera entrada de [dir] cuyo nombre cumple [pattern] y cuyo tamaño está
+  /// entre [minSize] y [maxSize]; con [largest], la mayor de ellas. Busca por
+  /// patrón, nunca por un nombre concreto. Null (y prueba saltada) si no hay.
+  Future<RemoteEntry?> findMatch(String dir, RegExp pattern,
+      {int minSize = 1, int maxSize = 1 << 40, bool largest = false}) async {
     if (!phoneReady) {
       markTestSkipped('No hay móvil conectado y autorizado.');
       return null;
     }
-    final entries = await adb.listDir(dir);
-    for (final e in entries ?? const <RemoteEntry>[]) {
-      if (e.name == name) return e;
+    RemoteEntry? best;
+    for (final e in await adb.listDir(dir) ?? const <RemoteEntry>[]) {
+      if (e.isDirectory || !pattern.hasMatch(e.name)) continue;
+      if (e.size < minSize || e.size > maxSize) continue;
+      if (best == null) {
+        best = e;
+        if (!largest) break;
+      } else if (e.size > best.size) {
+        best = e;
+      }
     }
-    markTestSkipped('En el móvil ya no existe $dir/$name.');
-    return null;
+    if (best == null) markTestSkipped('En el móvil no hay en $dir nada que cumpla $pattern.');
+    return best;
   }
 
   bool ready() {
@@ -56,16 +66,20 @@ void main() {
   test('móvil listo y carpetas de WhatsApp (con espacios) detectadas', () async {
     if (!ready()) return;
     final info = await adb.deviceInfo();
-    stdout.writeln('móvil: ${info.status} ${info.model}');
+    stdout.writeln('móvil: ${info.status} ${info.displayName}');
     expect(info.isReady, isTrue);
-    expect(await adb.checkDirectoryExists('$_wa/WhatsApp Images'), isTrue);
-    expect(await adb.checkDirectoryExists('$_wa/WhatsApp Video'), isTrue);
-    expect(await adb.checkDirectoryExists('$_wa/WhatsApp Inexistente'), isFalse);
-    stdout.writeln('SD detectada: ${await adb.detectSDCameraPath()}');
+    final folders = [
+      for (final e in await adb.listDir(_wa) ?? const <RemoteEntry>[])
+        if (e.isDirectory) e.name
+    ];
+    expect(folders, containsAll(['WhatsApp Images', 'WhatsApp Video']));
+    expect(await adb.listDir('$_wa/WhatsApp Inexistente'), isNull);
+    stdout.writeln('tarjetas SD: ${await adb.storageVolumes()}');
   });
 
   test('copia real de una imagen de WhatsApp (ruta con espacios) y no la repite', () async {
-    final e = await find('$_wa/WhatsApp Images', 'IMG-20260122-WA0020.jpg');
+    final e = await findMatch('$_wa/WhatsApp Images', RegExp(r'^IMG-\d{8}-WA\d{4}\.jpg$'),
+        maxSize: 5 << 20);
     if (e == null) return;
     final copier = SafeCopier(adb);
     Future<CopyOutcome> go() => copier.copyFile(
@@ -83,14 +97,14 @@ void main() {
     expect(dest.listSync().length, 1);
   });
 
-  test('copia real de un vídeo lv_0_… (26 MB): tamaño y fecha', () async {
-    final e = await find(_camera, 'lv_0_20260628175344.mp4');
+  test('copia real de un vídeo de CapCut (lv_…): tamaño y fecha', () async {
+    final e = await findMatch(_camera, RegExp(r'^lv_.*\.mp4$'), maxSize: 60 << 20);
     if (e == null) return;
     final o = await SafeCopier(adb).copyFile(
         remotePath: '$_camera/${e.name}',
         remoteSize: e.size,
         remoteModified: e.modified,
-        destDir: p.join(dest.path, '2026', '06 - Junio'),
+        destDir: p.join(dest.path, 'CapCut'),
         name: e.name);
     expect(o.kind, CopyKind.copied, reason: '${o.message} ${o.detail}');
     expect(File(o.path!).lengthSync(), e.size);
@@ -110,8 +124,8 @@ void main() {
     expect(dest.listSync(), isEmpty);
   });
 
-  test('cancelar un vídeo de 102 MB a mitad: sin temporal ni archivo final', () async {
-    final e = await find(_camera, 'lv_0_20261009193940.mp4');
+  test('cancelar un vídeo grande a mitad: sin temporal ni archivo final', () async {
+    final e = await findMatch(_camera, RegExp(r'\.mp4$'), minSize: 30 << 20, largest: true);
     if (e == null) return;
     final token = CancelToken();
     Future.delayed(const Duration(milliseconds: 120), token.cancel);
@@ -125,12 +139,5 @@ void main() {
     stdout.writeln('resultado: ${o.kind}, restos en destino: ${dest.listSync()}');
     expect(o.kind, CopyKind.cancelled);
     expect(dest.listSync(), isEmpty);
-  });
-
-  test('pullFile (compatibilidad) con ruta con espacios', () async {
-    if (await find('$_wa/WhatsApp Images', 'IMG-20260122-WA0020.jpg') == null) return;
-    final out = await adb.pullFile(
-        '$_wa/WhatsApp Images/IMG-20260122-WA0020.jpg', p.join(dest.path, 'x.jpg'));
-    expect(File(out).existsSync(), isTrue);
   });
 }

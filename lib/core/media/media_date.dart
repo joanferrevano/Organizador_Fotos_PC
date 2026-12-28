@@ -41,10 +41,10 @@ class MediaDateParser {
   // se sigue con el siguiente.
   static final List<RegExp> _patterns = [
     // 2026-02-21 · Screenshot_2026-02-21-02-46-44-123_app.jpg ·
-    // 2026-04-13-182023007-8-concat-v.mp4
+    // 2026-04-13-101500123-5-concat-v.mp4
     RegExp(r'(?<!\d)(\d{4})-(\d{2})-(\d{2})'
         r'(?:[-_ T](\d{2})[-_.:]?(\d{2})[-_.:]?(\d{2}))?'),
-    // lv_0_20260224111113.mp4 · lv_<id de 19 dígitos>_20260507084429.mp4
+    // lv_0_20260224153045.mp4 · lv_<id de 19 dígitos>_20260507091000.mp4
     // Fecha y hora PEGADAS, tras un "_" y pegadas al final del nombre
     // (la extensión es lo único que puede ir detrás). Así el id no cuela.
     RegExp(r'_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?!\d)'),

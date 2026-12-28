@@ -7,7 +7,7 @@ import 'package:photo_organizer_pc/core/media/media_types.dart';
 import '../../support/fake_phone.dart';
 
 void main() {
-  const concierto = '${FakePhone.internal}/DCIM/The Weeknd Concierto';
+  const concierto = '${FakePhone.internal}/DCIM/Concierto de prueba';
 
   final requests = <String, CopyRequest>{
     'cámara': const CopyRequest(sources: {MediaSourceKind.camera}),

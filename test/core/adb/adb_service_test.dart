@@ -33,30 +33,33 @@ void main() {
 
   test('las rutas con espacios viajan como un solo argumento entre comillas', () async {
     final r = _Runner({"ls -lA '$_waImages'": mediaDir});
-    final files = await _service(r).listFiles(_waImages);
-    expect(files, ['IMG-20260103-WA0004.jpg']);
+    final entries = await _service(r).listDir(_waImages);
+    expect([for (final e in entries!) e.name], ['IMG-20260103-WA0004.jpg']);
     final shell = r.calls.single;
     expect(shell, ['shell', "ls -lA '$_waImages'"]); // un único argumento
   });
 
-  test('checkDirectoryExists funciona con WhatsApp Images y WhatsApp Video', () async {
+  test('WhatsApp Images y WhatsApp Video (con espacios) se listan como carpetas', () async {
     final r = _Runner({
       "ls -lA '$_wa'":
           'drwxrws--- 2 u0 media_rw 3452 2026-01-01 10:00 WhatsApp Images\n'
           'drwxrws--- 2 u0 media_rw 3452 2026-01-01 10:00 WhatsApp Video\n'
           '-rw-rw---- 1 u0 media_rw 5 2026-01-01 10:00 WhatsApp Audio\n',
+      "ls -lA '$_wa/WhatsApp Video'": mediaDir,
     });
     final s = _service(r);
-    expect(await s.checkDirectoryExists(_waImages), isTrue);
-    expect(await s.checkDirectoryExists('$_wa/WhatsApp Video'), isTrue);
-    expect(await s.checkDirectoryExists('$_wa/WhatsApp Stickers'), isFalse);
-    // Un archivo con ese nombre no cuenta como carpeta.
-    expect(await s.checkDirectoryExists('$_wa/WhatsApp Audio'), isFalse);
-    // Carpeta padre que no existe.
-    expect(await s.checkDirectoryExists('/storage/nada/WhatsApp Images'), isFalse);
+    final top = await s.listDir(_wa);
+    expect([for (final e in top!) if (e.isDirectory) e.name],
+        ['WhatsApp Images', 'WhatsApp Video']);
+    // Un archivo con nombre parecido no cuenta como carpeta.
+    expect(top.firstWhere((e) => e.name == 'WhatsApp Audio').isDirectory, isFalse);
+    expect((await s.listDir('$_wa/WhatsApp Video'))!.single.name, 'IMG-20260103-WA0004.jpg');
+    expect(r.calls.map((c) => c.last), ["ls -lA '$_wa'", "ls -lA '$_wa/WhatsApp Video'"]);
+    // Una carpeta que no existe da null, no una lista vacía.
+    expect(await s.listDir('$_wa/WhatsApp Stickers'), isNull);
   });
 
-  test('detecta la SD por /storage sin ningún ID escrito', () async {
+  test('detecta la tarjeta SD por /storage sin ningún ID escrito', () async {
     final r = _Runner({
       "ls -lA '/storage'":
           'drwxrwx--- 18 root media_rw 131072 2026-12-24 19:26 ABCD-1234\n'
@@ -68,7 +71,6 @@ void main() {
     });
     final s = _service(r);
     expect(await s.storageVolumes(), ['ABCD-1234']);
-    expect(await s.detectSDCameraPath(), '/storage/ABCD-1234/DCIM/Camera');
   });
 
   test('estados del móvil: listo, sin autorizar, offline y sin móvil', () async {
